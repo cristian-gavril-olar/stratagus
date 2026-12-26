@@ -19,6 +19,22 @@
 namespace Projection
 {
 
+/// World scale (D23): H is the height in pixels of a ground diamond. Classic ignores it.
+enum class WorldScale {
+	X1,    ///< H = 32
+	X1_5,  ///< H = 48
+	X2,    ///< H = 64
+};
+
+/// Diamond height H for a scale.
+int DiamondHeight(WorldScale scale);
+
+/// Parse a scale setting: "1", "1.5" or "2". Other values (and "auto" here) are refused; returns false.
+bool ParseWorldScale(const char *text, WorldScale &out);
+
+/// Scale chosen by the "auto" rule (D23) from the picture height: <1000 -> 1x, 1000..1299 -> 1.5x, >=1300 -> 2x.
+WorldScale AutoWorldScale(int pictureHeight);
+
 /// Which view is used. Classic is the default and must return exactly today's values.
 enum class ViewMode {
 	Classic,
@@ -47,6 +63,10 @@ ScreenPixel MapToScreen(ViewMode mode, MapPixel p);
 /// Screen pixel to map pixel. Exact inverse of MapToScreen on the whole-pixel lattice:
 /// mx = floorDiv(2*sy + sx + 1, 2), my = floorDiv(2*sy - sx + 1, 2).
 MapPixel ScreenToMap(ViewMode mode, ScreenPixel s);
+
+/// Scaled projection (D24). Iso uses the exact formulas with floorDiv; Classic ignores the scale.
+ScreenPixel MapToScreen(ViewMode mode, WorldScale scale, MapPixel p);
+MapPixel ScreenToMap(ViewMode mode, WorldScale scale, ScreenPixel s);
 
 /// Tile index of a map pixel coordinate.
 /// Classic: truncating division, exactly like CMap::MapPixelPosToTilePos (C++ integer '/').

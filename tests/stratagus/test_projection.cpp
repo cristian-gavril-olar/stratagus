@@ -21,6 +21,7 @@
 #include "tile.h"
 
 #include <cmath>
+#include <random>
 #include <utility>
 
 using Projection::MapPixel;
@@ -167,4 +168,148 @@ TEST_CASE("Projection: a 32 px Iso tile covers a 64x32 screen diamond (D2)")
 	CHECK(bottom.y - top.y == 31);
 	CHECK(top.x == 0);
 	CHECK(left.x == -31);
+}
+
+// ---- R1.2: world scale (D23 to D26) ----
+
+namespace
+{
+const Projection::WorldScale kScales[] = {Projection::WorldScale::X1, Projection::WorldScale::X1_5, Projection::WorldScale::X2};
+
+int ScaleH(Projection::WorldScale s)
+{
+	return Projection::DiamondHeight(s);
+}
+
+int ExpectedOwnedPixels(Projection::WorldScale s)
+{
+	return ScaleH(s) * ScaleH(s);  // 1024, 2304, 4096
+}
+}
+
+TEST_CASE("R1.2: map to screen to map is exact at every scale for -300..300, zero wrong pixels or tiles")
+{
+	int wrong = 0;
+	for (auto scale : kScales) {
+		for (int y = -300; y <= 300; ++y) {
+			for (int x = -300; x <= 300; ++x) {
+				const MapPixel m{x, y};
+				const MapPixel b = Projection::ScreenToMap(ViewMode::Iso, scale, Projection::MapToScreen(ViewMode::Iso, scale, m));
+				if (b.x != x || b.y != y) {
+					++wrong;
+				}
+				if (Projection::TileOfMap(ViewMode::Iso, b.x) != Projection::TileOfMap(ViewMode::Iso, x) ||
+				    Projection::TileOfMap(ViewMode::Iso, b.y) != Projection::TileOfMap(ViewMode::Iso, y)) {
+					++wrong;
+				}
+			}
+		}
+	}
+	CHECK(wrong == 0);
+}
+
+TEST_CASE("R1.2: every screen pixel has one tile; each tile owns 1024, 2304 or 4096 pixels, same shape everywhere")
+{
+	const std::pair<int, int> tiles[] = {{0, 0}, {3, -2}, {-4, 5}, {-1, -1}};
+	for (auto scale : kScales) {
+		const int H = ScaleH(scale);
+		for (const auto &t : tiles) {
+			const int tx = t.first;
+			const int ty = t.second;
+			const ScreenPixel origin = Projection::MapToScreen(ViewMode::Iso, scale, MapPixel{tx * 32, ty * 32});
+			int owned = 0;
+			const int box = H + 16;
+			for (int sy = origin.y - box; sy <= origin.y + box; ++sy) {
+				for (int sx = origin.x - 2 * box; sx <= origin.x + 2 * box; ++sx) {
+					const MapPixel m = Projection::ScreenToMap(ViewMode::Iso, scale, ScreenPixel{sx, sy});
+					if (Projection::TileOfMap(ViewMode::Iso, m.x) == tx && Projection::TileOfMap(ViewMode::Iso, m.y) == ty) {
+						++owned;
+					}
+				}
+			}
+			CHECK(owned == ExpectedOwnedPixels(scale));
+		}
+		// Same shape: the screen image of each tile is the tile (0,0) image moved by the origin offset.
+		for (const auto &t : tiles) {
+			const int tx = t.first;
+			const int ty = t.second;
+			const ScreenPixel shift = Projection::MapToScreen(ViewMode::Iso, scale, MapPixel{tx * 32, ty * 32});
+			for (int y = 0; y < 32; ++y) {
+				for (int x = 0; x < 32; ++x) {
+					const ScreenPixel a = Projection::MapToScreen(ViewMode::Iso, scale, MapPixel{x, y});
+					const ScreenPixel b = Projection::MapToScreen(ViewMode::Iso, scale, MapPixel{tx * 32 + x, ty * 32 + y});
+					REQUIRE(b.x - a.x == shift.x - Projection::MapToScreen(ViewMode::Iso, scale, MapPixel{0, 0}).x);
+					REQUIRE(b.y - a.y == shift.y - Projection::MapToScreen(ViewMode::Iso, scale, MapPixel{0, 0}).y);
+				}
+			}
+		}
+	}
+}
+
+TEST_CASE("R1.2: named border and corner pixels belong to the right neighbour at every scale")
+{
+	struct Case { MapPixel m; int tx; int ty; };
+	const Case cases[] = {
+		{{0, 0}, 0, 0}, {{31, 31}, 0, 0}, {{32, 31}, 1, 0}, {{31, 32}, 0, 1},
+		{{32, 32}, 1, 1}, {{-1, -1}, -1, -1}, {{-32, 0}, -1, 0}, {{-33, 0}, -2, 0},
+	};
+	for (auto scale : kScales) {
+		for (const Case &c : cases) {
+			const MapPixel back = Projection::ScreenToMap(ViewMode::Iso, scale, Projection::MapToScreen(ViewMode::Iso, scale, c.m));
+			CHECK(Projection::TileOfMap(ViewMode::Iso, back.x) == c.tx);
+			CHECK(Projection::TileOfMap(ViewMode::Iso, back.y) == c.ty);
+		}
+	}
+}
+
+TEST_CASE("R1.2: 20,000 random whole-pixel camera positions, negative included, keep picking exact")
+{
+	std::mt19937 rng(20261226);
+	std::uniform_int_distribution<int> camDist(-5000, 5000);
+	std::uniform_int_distribution<int> pointDist(-300, 300);
+	int wrong = 0;
+	for (auto scale : kScales) {
+		for (int i = 0; i < 20000; ++i) {
+			const ScreenPixel cam{camDist(rng), camDist(rng)};
+			const MapPixel m{pointDist(rng), pointDist(rng)};
+			// Draw: convert, then subtract the camera. Pick: add the camera, then convert back.
+			const ScreenPixel drawn = Projection::MapToScreen(ViewMode::Iso, scale, m);
+			const ScreenPixel onScreen{drawn.x - cam.x, drawn.y - cam.y};
+			const MapPixel picked = Projection::ScreenToMap(ViewMode::Iso, scale, ScreenPixel{onScreen.x + cam.x, onScreen.y + cam.y});
+			if (picked.x != m.x || picked.y != m.y) {
+				++wrong;
+			}
+		}
+	}
+	CHECK(wrong == 0);
+}
+
+TEST_CASE("R1.2: 1x gives exactly the R1.1 results, Classic is unaffected, and auto and unsupported scales are handled")
+{
+	for (int y = -300; y <= 300; ++y) {
+		for (int x = -300; x <= 300; ++x) {
+			const MapPixel m{x, y};
+			const ScreenPixel a = Projection::MapToScreen(ViewMode::Iso, m);
+			const ScreenPixel b = Projection::MapToScreen(ViewMode::Iso, Projection::WorldScale::X1, m);
+			REQUIRE(a.x == b.x);
+			REQUIRE(a.y == b.y);
+			const ScreenPixel c = Projection::MapToScreen(ViewMode::Classic, Projection::WorldScale::X2, m);
+			REQUIRE(c.x == x);
+			REQUIRE(c.y == y);
+		}
+	}
+	Projection::WorldScale s = Projection::WorldScale::X1;
+	CHECK(Projection::ParseWorldScale("1.5", s));
+	CHECK(s == Projection::WorldScale::X1_5);
+	CHECK(Projection::ParseWorldScale("2", s));
+	CHECK(s == Projection::WorldScale::X2);
+	CHECK_FALSE(Projection::ParseWorldScale("1.25", s));
+	CHECK_FALSE(Projection::ParseWorldScale("auto", s));
+	CHECK_FALSE(Projection::ParseWorldScale("3", s));
+	CHECK_FALSE(Projection::ParseWorldScale(nullptr, s));
+	CHECK(Projection::AutoWorldScale(999) == Projection::WorldScale::X1);
+	CHECK(Projection::AutoWorldScale(1000) == Projection::WorldScale::X1_5);
+	CHECK(Projection::AutoWorldScale(1299) == Projection::WorldScale::X1_5);
+	CHECK(Projection::AutoWorldScale(1300) == Projection::WorldScale::X2);
+	CHECK(Projection::AutoWorldScale(1080) == Projection::WorldScale::X1_5);  // 1920x1080 target
 }

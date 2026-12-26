@@ -16,6 +16,8 @@
 
 #include "projection.h"
 
+#include <string>
+
 namespace Projection
 {
 
@@ -54,6 +56,58 @@ int TileOfMap(ViewMode mode, int mapCoord)
 		return mapCoord / TilePixels;
 	}
 	return FloorDiv(mapCoord, TilePixels);
+}
+
+
+int DiamondHeight(WorldScale scale)
+{
+	switch (scale) {
+		case WorldScale::X1: return 32;
+		case WorldScale::X1_5: return 48;
+		case WorldScale::X2: return 64;
+	}
+	return 32;
+}
+
+bool ParseWorldScale(const char *text, WorldScale &out)
+{
+	if (text == nullptr) {
+		return false;
+	}
+	const std::string t(text);
+	if (t == "1") { out = WorldScale::X1; return true; }
+	if (t == "1.5") { out = WorldScale::X1_5; return true; }
+	if (t == "2") { out = WorldScale::X2; return true; }
+	return false;
+}
+
+WorldScale AutoWorldScale(int pictureHeight)
+{
+	if (pictureHeight < 1000) {
+		return WorldScale::X1;
+	}
+	if (pictureHeight < 1300) {
+		return WorldScale::X1_5;
+	}
+	return WorldScale::X2;
+}
+
+ScreenPixel MapToScreen(ViewMode mode, WorldScale scale, MapPixel p)
+{
+	if (mode == ViewMode::Classic) {
+		return ScreenPixel{p.x, p.y};
+	}
+	const int H = DiamondHeight(scale);
+	return ScreenPixel{FloorDiv((p.x - p.y) * H, TilePixels), FloorDiv((p.x + p.y) * H + 16, 2 * TilePixels)};
+}
+
+MapPixel ScreenToMap(ViewMode mode, WorldScale scale, ScreenPixel s)
+{
+	if (mode == ViewMode::Classic) {
+		return MapPixel{s.x, s.y};
+	}
+	const int H = DiamondHeight(scale);
+	return MapPixel{FloorDiv(16 * (2 * s.y + s.x + 1), H), FloorDiv(16 * (2 * s.y - s.x + 1), H)};
 }
 
 }
