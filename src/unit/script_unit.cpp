@@ -1290,6 +1290,19 @@ static int CclGetUnitBoolFlag(lua_State *l)
 **		-- Show the message in the game.
 **		AddMessage(unit_name .. " " .. player_type .. " " .. armor_value)</code></div>
 */
+// B4 debug hook: the unit's current UnitAction as an index (NoAction 0, Still 1, ..., Build 17, see actions.h).
+static int CclUnitActionIndex(lua_State *l)
+{
+	lua_pushvalue(l, 1);
+	CUnit *unit = CclGetUnit(l);
+	if (unit == nullptr) {
+		lua_pushinteger(l, -1);
+		return 1;
+	}
+	lua_pushinteger(l, static_cast<int>(unit->CurrentAction()));
+	return 1;
+}
+
 static int CclGetUnitVariable(lua_State *l)
 {
 	const int nargs = lua_gettop(l);
@@ -1692,6 +1705,7 @@ void UnitCclRegister()
 	lua_register(Lua, "SetResourcesHeld", CclSetResourcesHeld);
 	lua_register(Lua, "SetTeleportDestination", CclSetTeleportDestination);
 	lua_register(Lua, "OrderUnit", CclOrderUnit);
+	lua_register(Lua, "UnitActionIndex", CclUnitActionIndex);
 	lua_register(Lua, "KillUnit", CclKillUnit);
 	lua_register(Lua, "KillUnitAt", CclKillUnitAt);
 	lua_register(Lua, "FindNextResource", CclFindNextResource);
