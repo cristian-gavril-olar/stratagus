@@ -185,6 +185,7 @@ set(map_SRCS
 	src/map/map_fog.cpp
 	src/map/map_radar.cpp
 	src/map/map_wall.cpp
+	src/map/projection.cpp
 	src/map/mapfield.cpp
 	src/map/minimap.cpp
 	src/map/script_map.cpp
@@ -544,6 +545,7 @@ set(stratagus_tests_SRCS
 	tests/stratagus/test_luacallback.cpp
 	tests/stratagus/test_missile_fire.cpp
 	tests/stratagus/test_resource_cleanup.cpp
+	tests/stratagus/test_projection.cpp
 	tests/stratagus/test_trigger.cpp
 	tests/stratagus/test_unitptr.cpp
 	tests/stratagus/test_util.cpp
