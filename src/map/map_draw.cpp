@@ -36,6 +36,7 @@
 #include "font.h"
 #include "fow.h"
 #include "map.h"
+#include "projection.h"
 #include "missile.h"
 #include "particle.h"
 #include "pathfinder.h"
@@ -123,8 +124,12 @@ bool CViewport::IsInsideMapArea(const PixelPos &screenPixelPos) const
 // Convert viewport coordinates into map pixel coordinates
 PixelPos CViewport::ScreenToMapPixelPos(const PixelPos &screenPixelPos) const
 {
+	// R2: the camera-corrected view position goes through the projection's inverse. Classic is the identity, so the
+	// result is unchanged; Iso will use the same call with the Iso view mode.
 	const PixelDiff relPos = screenPixelPos - this->TopLeftPos + this->Offset;
-	const PixelPos mapPixelPos = relPos + Map.TilePosToMapPixelPos_TopLeft(this->MapPos);
+	const Projection::MapPixel local = Projection::ScreenToMap(Projection::ViewMode::Classic, Projection::WorldScale::X1,
+	                                                           Projection::ScreenPixel{relPos.x, relPos.y});
+	const PixelPos mapPixelPos = PixelPos(local.x, local.y) + Map.TilePosToMapPixelPos_TopLeft(this->MapPos);
 
 	return mapPixelPos;
 }
