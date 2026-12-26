@@ -217,3 +217,14 @@ TEST_CASE("Trigger ActionDraw")
 	CHECK(GamePaused);
 	CHECK(GameResult == GameDraw);
 }
+
+TEST_CASE("Trigger: 'all' is accepted as a generic unit selector (B1)")
+{
+	CHECK(ParseGenericUnitSelector("any") == GenericUnitSelector::Any);
+	CHECK(ParseGenericUnitSelector("all") == GenericUnitSelector::Any);
+	CHECK(ParseGenericUnitSelector("units") == GenericUnitSelector::Units);
+	CHECK(ParseGenericUnitSelector("buildings") == GenericUnitSelector::Buildings);
+	CHECK(ParseGenericUnitSelector("unit-peasant") == GenericUnitSelector::None);
+	CHECK(ParseGenericUnitSelector("") == GenericUnitSelector::None);
+	CHECK(ParseGenericUnitSelector("ALL") == GenericUnitSelector::None);
+}

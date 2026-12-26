@@ -98,16 +98,41 @@ std::function<bool(const CUnit &)> TriggerGetPlayer(lua_State *l)
 **
 **  @return   The unit-type validator.
 */
+/**
+**  Parse a generic unit selector name.
+**
+**  "all" is accepted as an alias of "any". Some scripts (for example campaigns/human-tales/level05h_ai.lua)
+**  pass "all"; before this, the engine exited on it (see ALEONAS-TALES-GRAPHICS-PLAN.md, B1).
+**
+**  @param name  The selector name as written in a script.
+**
+**  @return      The selector, or GenericUnitSelector::None when name is a unit-type identifier.
+*/
+GenericUnitSelector ParseGenericUnitSelector(std::string_view name)
+{
+	if (name == "any" || name == "all") {
+		return GenericUnitSelector::Any;
+	} else if (name == "units") {
+		return GenericUnitSelector::Units;
+	} else if (name == "buildings") {
+		return GenericUnitSelector::Buildings;
+	}
+	return GenericUnitSelector::None;
+}
+
 std::function<bool(const CUnit &)> TriggerGetUnitType(lua_State *l)
 {
 	const std::string_view unit = LuaToString(l, -1);
 
-	if (unit == "any") {
-		return [](const CUnit &) { return true; };
-	} else if (unit == "units") {
-		return [](const CUnit &unit) { return !unit.Type->Building; };
-	} else if (unit == "buildings") {
-		return [](const CUnit &unit) { return unit.Type->Building; };
+	switch (ParseGenericUnitSelector(unit)) {
+		case GenericUnitSelector::Any:
+			return [](const CUnit &) { return true; };
+		case GenericUnitSelector::Units:
+			return [](const CUnit &unit) { return !unit.Type->Building; };
+		case GenericUnitSelector::Buildings:
+			return [](const CUnit &unit) { return unit.Type->Building; };
+		case GenericUnitSelector::None:
+			break;
 	}
 	const CUnitType *expectedType = CclGetUnitType(l);
 	return [=](const CUnit &unit) { return expectedType == unit.Type && !unit.Constructed; };

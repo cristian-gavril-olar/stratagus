@@ -83,6 +83,9 @@ extern TriggerDataType TriggerData;
 
 std::function<bool(const CUnit &)> TriggerGetPlayer(lua_State *l); /// get the unit-player validator
 std::function<bool(const CUnit &)> TriggerGetUnitType(lua_State *l); /// get the unit-type validator
+/// Generic unit selectors accepted where a unit type is expected. "all" is an alias of "any" (B1).
+enum class GenericUnitSelector { None, Any, Units, Buildings };
+GenericUnitSelector ParseGenericUnitSelector(std::string_view name);
 void TriggersEachCycle();    /// test triggers
 
 void TriggerCclRegister();   /// Register ccl features
