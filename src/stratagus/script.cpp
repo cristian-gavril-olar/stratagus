@@ -41,6 +41,7 @@
 #include "iolib.h"
 #include "parameters.h"
 #include "stratagus.h"
+#include "actions.h"
 #include "translate.h"
 #include "trigger.h"
 #include "ui.h"
@@ -294,6 +295,13 @@ static int CclSavePreferences(lua_State *l)
 **
 **  @return   0 in success, else exit.
 */
+// B6 test hook: the engine's own sync hash (SyncHash, src/action/actions.cpp), read only.
+static int CclSyncHashValue(lua_State *l)
+{
+	lua_pushinteger(l, static_cast<lua_Integer>(SyncHash));
+	return 1;
+}
+
 // R2 test hook: save the current frame as a PNG at a script-chosen point (SaveScreenshotPNG).
 static int CclSaveScreenshotPNG(lua_State *l)
 {
@@ -2698,6 +2706,7 @@ void ScriptRegister()
 	lua_register(Lua, "SavePreferences", CclSavePreferences);
 	lua_register(Lua, "Load", CclLoad);
 	lua_register(Lua, "SaveScreenshotPNG", CclSaveScreenshotPNG);
+	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
 	lua_register(Lua, "LoadBuffer", CclLoadBuffer);
 
 	lua_register(Lua, "DebugPrint", CclDebugPrint);
