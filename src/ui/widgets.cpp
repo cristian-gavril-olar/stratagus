@@ -33,6 +33,7 @@
 --  Includes
 ----------------------------------------------------------------------------*/
 
+#include <cstdlib>
 #include "stratagus.h"
 #include "video.h"
 #include "font.h"
@@ -186,6 +187,11 @@ void initGuichan()
 	Input = std::make_unique<gcn::SDLInput>();
 
 	Gui = std::make_unique<gcn::Gui>();
+	// B2: os.exit() calls exit(), which runs static destructors. The widget registry is torn down
+	// before the global Gui, and ~Gui then walks it (SIGSEGV on exit). Reset Gui in an atexit handler,
+	// which runs before static destructors, so the registry is still valid.
+	static const bool guiAtexitRegistered = [] { return std::atexit([] { Gui.reset(); }) == 0; }();
+	(void)guiAtexitRegistered;
 	Gui->setGraphics(graphics);
 	Gui->setInput(Input.get());
 	Gui->setTop(nullptr);
