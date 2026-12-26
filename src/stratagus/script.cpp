@@ -294,6 +294,14 @@ static int CclSavePreferences(lua_State *l)
 **
 **  @return   0 in success, else exit.
 */
+// R2 test hook: save the current frame as a PNG at a script-chosen point (SaveScreenshotPNG).
+static int CclSaveScreenshotPNG(lua_State *l)
+{
+	const std::string name(LuaToString(l, 1));
+	SaveScreenshotPNG(name.c_str());
+	return 0;
+}
+
 static int CclLoad(lua_State *l)
 {
 	const int arg = lua_gettop(l);
@@ -2689,6 +2697,7 @@ void ScriptRegister()
 
 	lua_register(Lua, "SavePreferences", CclSavePreferences);
 	lua_register(Lua, "Load", CclLoad);
+	lua_register(Lua, "SaveScreenshotPNG", CclSaveScreenshotPNG);
 	lua_register(Lua, "LoadBuffer", CclLoadBuffer);
 
 	lua_register(Lua, "DebugPrint", CclDebugPrint);
