@@ -1017,9 +1017,9 @@ static int CclOrderUnit(lua_State *l)
 	}
 	const std::string_view order = LuaToString(l, 5);
 	CUnitType *buildType = nullptr;
-	if (order == "build") {
+	if (order == "build" || order == "train") {
 		if (nargs != 6) {
-			LuaError(l, "build order requires a unit type");
+			LuaError(l, "build and train orders require a unit type");
 		}
 		lua_pushvalue(l, 6);
 		buildType = CclGetUnitType(l);
@@ -1047,6 +1047,9 @@ static int CclOrderUnit(lua_State *l)
 			} else if (order == "build") {
 				Assert(buildType != nullptr);
 				CommandBuildBuilding(*unit, (dpos1 + dpos2) / 2, *buildType, EFlushMode::On);
+			} else if (order == "train") {
+				Assert(buildType != nullptr);
+				CommandTrainUnit(*unit, *buildType, EFlushMode::On);
 			} else if (order == "explore") {
 				CommandExplore(*unit, EFlushMode::On);
 			} else if (order == "patrol") {
