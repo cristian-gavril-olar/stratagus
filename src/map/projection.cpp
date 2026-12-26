@@ -21,6 +21,8 @@
 namespace Projection
 {
 
+ViewMode CurrentViewMode = ViewMode::Classic;
+
 namespace
 {
 // Floor division for b > 0 (C++ '/' truncates toward zero, which is wrong for negative numerators).

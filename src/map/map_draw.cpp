@@ -127,7 +127,7 @@ PixelPos CViewport::ScreenToMapPixelPos(const PixelPos &screenPixelPos) const
 	// R2: the camera-corrected view position goes through the projection's inverse. Classic is the identity, so the
 	// result is unchanged; Iso will use the same call with the Iso view mode.
 	const PixelDiff relPos = screenPixelPos - this->TopLeftPos + this->Offset;
-	const Projection::MapPixel local = Projection::ScreenToMap(Projection::ViewMode::Classic, Projection::WorldScale::X1,
+	const Projection::MapPixel local = Projection::ScreenToMap(Projection::CurrentViewMode, Projection::WorldScale::X1,
 	                                                           Projection::ScreenPixel{relPos.x, relPos.y});
 	const PixelPos mapPixelPos = PixelPos(local.x, local.y) + Map.TilePosToMapPixelPos_TopLeft(this->MapPos);
 
@@ -138,6 +138,12 @@ PixelPos CViewport::ScreenToMapPixelPos(const PixelPos &screenPixelPos) const
 PixelPos CViewport::MapToScreenPixelPos(const PixelPos &mapPixelPos) const
 {
 	const PixelDiff relPos = mapPixelPos - Map.TilePosToMapPixelPos_TopLeft(this->MapPos);
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		// R2 (off by default): isometric projection of the view-relative position, then the camera.
+		const Projection::ScreenPixel p = Projection::MapToScreen(Projection::ViewMode::Iso, Projection::WorldScale::X1,
+		                                                          Projection::MapPixel{relPos.x, relPos.y});
+		return this->TopLeftPos + PixelDiff(p.x, p.y) - this->Offset;
+	}
 
 	return this->TopLeftPos + relPos - this->Offset;
 }

@@ -53,6 +53,9 @@ struct ScreenPixel {
 	int y;
 };
 
+/// Current view for the viewport conversions. Classic by default; Iso is not selectable in the game yet (R2).
+extern ViewMode CurrentViewMode;
+
 /// Map pixels per tile edge. Must equal the engine's PixelTileSize (checked by the tests).
 inline constexpr int TilePixels = 32;
 
