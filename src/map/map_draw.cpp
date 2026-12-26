@@ -157,9 +157,9 @@ PixelPos CViewport::TilePosToScreen_TopLeft(const Vec2i &tilePos) const
 /// convert tilepos coordinates into screen (take the center of the tile)
 PixelPos CViewport::TilePosToScreen_Center(const Vec2i &tilePos) const
 {
-	const PixelPos topLeft = TilePosToScreen_TopLeft(tilePos);
-
-	return topLeft + PixelTileSize / 2;
+	// R2: convert the tile's map-space centre, never the corner plus a screen-space half tile. Classic is unchanged:
+	// MapToScreenPixelPos is an offset, so this equals the old corner + half tile exactly.
+	return MapToScreenPixelPos(Map.TilePosToMapPixelPos_Center(tilePos));
 }
 
 /**
