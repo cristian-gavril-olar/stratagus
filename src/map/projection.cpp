@@ -1,6 +1,6 @@
 //      _________ __                 __
 //      Stratagus - A free fantasy real time strategy game engine
-/**@name projection.cpp - Map-to-screen projection (ALEONAS-TALES-GRAPHICS-PLAN.md, card R1). */
+/**@name projection.cpp - Map-to-screen projection (ALEONAS-TALES-GRAPHICS-PLAN.md, cards R1 and R1.1). */
 //
 //      (c) Copyright 2026 by the Stratagus project contributors
 //
@@ -16,31 +16,44 @@
 
 #include "projection.h"
 
-#include <cmath>
-
 namespace Projection
 {
 
-ScreenPos MapToScreen(ViewMode mode, MapPos p)
+namespace
 {
-	if (mode == ViewMode::Classic) {
-		return ScreenPos{p.x, p.y};
+// Floor division for b > 0 (C++ '/' truncates toward zero, which is wrong for negative numerators).
+int FloorDiv(int a, int b)
+{
+	int q = a / b;
+	if ((a % b != 0) && (a < 0)) {
+		--q;
 	}
-	return ScreenPos{p.x - p.y, (p.x + p.y) / 2.0};
+	return q;
+}
 }
 
-MapPos ScreenToMap(ViewMode mode, ScreenPos s)
+ScreenPixel MapToScreen(ViewMode mode, MapPixel p)
 {
 	if (mode == ViewMode::Classic) {
-		return MapPos{s.x, s.y};
+		return ScreenPixel{p.x, p.y};
 	}
-	// Inverse of sx = mx - my, sy = (mx + my) / 2:  mx = sy + sx / 2,  my = sy - sx / 2.
-	return MapPos{s.y + s.x / 2.0, s.y - s.x / 2.0};
+	return ScreenPixel{p.x - p.y, FloorDiv(p.x + p.y, 2)};
 }
 
-int TileOfMap(double mapCoord)
+MapPixel ScreenToMap(ViewMode mode, ScreenPixel s)
 {
-	return static_cast<int>(std::floor(mapCoord / TilePixels));
+	if (mode == ViewMode::Classic) {
+		return MapPixel{s.x, s.y};
+	}
+	return MapPixel{FloorDiv(2 * s.y + s.x + 1, 2), FloorDiv(2 * s.y - s.x + 1, 2)};
+}
+
+int TileOfMap(ViewMode mode, int mapCoord)
+{
+	if (mode == ViewMode::Classic) {
+		return mapCoord / TilePixels;
+	}
+	return FloorDiv(mapCoord, TilePixels);
 }
 
 }
