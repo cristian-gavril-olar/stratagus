@@ -1291,6 +1291,24 @@ static int CclGetUnitBoolFlag(lua_State *l)
 **		AddMessage(unit_name .. " " .. player_type .. " " .. armor_value)</code></div>
 */
 // B4 debug hook: the unit's current UnitAction as an index (NoAction 0, Still 1, ..., Build 17, see actions.h).
+// B4 debug hook: CanBuildAt(unit, "unit-type-ident", x, y) -> true if the builder's own placement check (real = 1) accepts the site.
+static int CclCanBuildAt(lua_State *l)
+{
+	lua_pushvalue(l, 1);
+	CUnit *unit = CclGetUnit(l);
+	lua_pop(l, 1);
+	const std::string ident(LuaToString(l, 2));
+	const int x = LuaToNumber(l, 3);
+	const int y = LuaToNumber(l, 4);
+	if (unit == nullptr) {
+		lua_pushboolean(l, 0);
+		return 1;
+	}
+	const CUnitType &type = UnitTypeByIdent(ident);
+	lua_pushboolean(l, CanBuildUnitType(unit, type, Vec2i(x, y), 1).has_value() ? 1 : 0);
+	return 1;
+}
+
 static int CclUnitActionIndex(lua_State *l)
 {
 	lua_pushvalue(l, 1);
@@ -1706,6 +1724,7 @@ void UnitCclRegister()
 	lua_register(Lua, "SetTeleportDestination", CclSetTeleportDestination);
 	lua_register(Lua, "OrderUnit", CclOrderUnit);
 	lua_register(Lua, "UnitActionIndex", CclUnitActionIndex);
+	lua_register(Lua, "CanBuildAt", CclCanBuildAt);
 	lua_register(Lua, "KillUnit", CclKillUnit);
 	lua_register(Lua, "KillUnitAt", CclKillUnitAt);
 	lua_register(Lua, "FindNextResource", CclFindNextResource);
