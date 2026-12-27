@@ -650,6 +650,14 @@ static int MessagesEventCount;                 /// Number of event messages
 static int MessagesEventIndex;                 /// FIXME: docu
 static int MaxMessagesCount = MESSAGES_MAX;
 
+/// Where messages start, from the map area's top left; a layout that puts something there can move them.
+static PixelPos MessageOffset(8, 8);
+
+void SetMessageOffset(int x, int y)
+{
+	MessageOffset = PixelPos(x, y);
+}
+
 class MessagesDisplay
 {
 public:
@@ -739,7 +747,7 @@ void MessagesDisplay::DrawMessages()
 			for (int z = 0; z < count; ++z) {
 				if (z == 0) {
 					PushClipping();
-					SetClipping(UI.MapArea.X + 8, UI.MapArea.Y + 8,
+					SetClipping(UI.MapArea.X + MessageOffset.x, UI.MapArea.Y + MessageOffset.y,
 								Video.Width - 1, Video.Height - 1);
 				}
 
@@ -751,8 +759,8 @@ void MessagesDisplay::DrawMessages()
 						 ThisPlayer->Ai->UnitTypeBuilt[z].Pos.x,
 						 ThisPlayer->Ai->UnitTypeBuilt[z].Pos.y);
 
-				label.DrawClip(UI.MapArea.X + 8,
-							   UI.MapArea.Y + 8 + z * (UI.MessageFont->Height() + 1),
+				label.DrawClip(UI.MapArea.X + MessageOffset.x,
+							   UI.MapArea.Y + MessageOffset.y + z * (UI.MessageFont->Height() + 1),
 							   buffer);
 
 				if (z == 0) {
@@ -780,7 +788,7 @@ void MessagesDisplay::DrawMessages()
 			for (int z = 0; z < MessagesCount; ++z) {
 				if (z == 0) {
 					PushClipping();
-					SetClipping(UI.MapArea.X + 8, UI.MapArea.Y + 8, Video.Width - 1,
+					SetClipping(UI.MapArea.X + MessageOffset.x, UI.MapArea.Y + MessageOffset.y, Video.Width - 1,
 								Video.Height - 1);
 				}
 				/*
@@ -788,8 +796,8 @@ void MessagesDisplay::DrawMessages()
 				 * std::string(Messages[z]) creation because
 				 * char * pointer may change during text drawing.
 				 */
-				label.DrawClip(UI.MapArea.X + 8,
-							   UI.MapArea.Y + 8 +
+				label.DrawClip(UI.MapArea.X + MessageOffset.x,
+							   UI.MapArea.Y + MessageOffset.y +
 							   z * (UI.MessageFont->Height() + 1) - MessagesScrollY,
 							   std::string(Messages[z]));
 				if (z == 0) {

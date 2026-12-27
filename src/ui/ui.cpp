@@ -36,6 +36,8 @@
 
 #include "stratagus.h"
 
+#include "projection.h"
+
 #include "ui.h"
 
 #include "font.h"
@@ -172,7 +174,8 @@ void InitUserInterface()
 	//
 	// Calculations
 	//
-	if (Map.Info.MapWidth) {
+	// Iso: a diamond has no square pixel size to centre; the whole map area is used and the camera is clamped by its centre
+	if (Map.Info.MapWidth && Projection::CurrentViewMode != Projection::ViewMode::Iso) {
 		/// Align UI map area if at least one of the map dimensions fits completely into it.
 		const uint16_t mapWidthInPixels = Map.Info.MapWidth * PixelTileSize.x;
 		const uint16_t mapHeightInPixels = Map.Info.MapHeight * PixelTileSize.y;
@@ -453,6 +456,10 @@ static void ClipViewport(CViewport &vp, int ClipX, int ClipY)
 	// first clip it to MapArea size if necessary
 	vp.BottomRightPos.x = std::min<int>(vp.BottomRightPos.x, ClipX);
 	vp.BottomRightPos.y = std::min<int>(vp.BottomRightPos.y, ClipY);
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		// the map's square size says nothing about its diamond; the camera is clamped by the view's centre instead
+		vp.BottomRightPos = PixelPos(ClipX, ClipY);
+	}
 
 	Assert(vp.BottomRightPos.x <= UI.MapArea.EndX);
 	Assert(vp.BottomRightPos.y <= UI.MapArea.EndY);

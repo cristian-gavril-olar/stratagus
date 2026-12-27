@@ -373,6 +373,8 @@ extern void DrawUserDefinedButtons();
 extern void UpdateMessages();
 /// Draw messages as overlay over of the map
 extern void DrawMessages();
+/// Where messages are drawn, from the map area's top left (default 8, 8).
+extern void SetMessageOffset(int x, int y);
 /// Draw the player resource in resource line
 extern void DrawResources();
 /// Set message to display

@@ -36,6 +36,8 @@
 
 #include "stratagus.h"
 
+#include "projection.h"
+
 #include "sound.h"
 
 #include "action/action_resource.h"
@@ -227,11 +229,25 @@ unsigned char VolumeForDistance(unsigned short d, unsigned char range)
 */
 static char CalculateStereo(const CUnit &unit)
 {
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		// R13: left and right are screen directions, which are not map directions in Iso
+		const CViewport &vp = *UI.SelectedViewport;
+		const int width = vp.GetBottomRightPos().x - vp.GetTopLeftPos().x + 1;
+		int stereo = (vp.MapToScreenPixelPos(unit.GetMapPixelPosCenter()).x - vp.GetTopLeftPos().x) * 256 / width - 128;
+		clamp(&stereo, -128, 127);
+		return stereo;
+	}
 	int stereo = ((unit.tilePos.x * PixelTileSize.x + unit.Type->TileWidth * PixelTileSize.x / 2 +
 				   unit.IX - UI.SelectedViewport->MapPos.x * PixelTileSize.x) * 256 /
 				  ((UI.SelectedViewport->MapWidth - 1) * PixelTileSize.x)) - 128;
 	clamp(&stereo, -128, 127);
 	return stereo;
+}
+
+/// R13 test hook: the left-right placement a unit's sound would get now.
+int StereoForTest(const CUnit &unit)
+{
+	return CalculateStereo(unit);
 }
 
 /**

@@ -3178,7 +3178,12 @@ int ViewPointDistance(const Vec2i &pos)
 {
 	const CViewport &vp = *UI.SelectedViewport;
 	const Vec2i vpSize(vp.MapWidth, vp.MapHeight);
-	const Vec2i middle = vp.MapPos + vpSize / 2;
+	Vec2i middle = vp.MapPos + vpSize / 2;
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		// R13: the tile under the middle of the view; MapPos is not a corner of the view in Iso
+		const PixelPos centre = (vp.GetTopLeftPos() + vp.GetBottomRightPos()) / 2;
+		middle = Map.MapPixelPosToTilePos(vp.ScreenToMapPixelPos(centre));
+	}
 
 	return Distance(middle, pos);
 }

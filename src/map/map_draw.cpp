@@ -842,6 +842,11 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 		DrawList::DrawOutlines();
 	}
 
+	// R3: name the chosen view, only when it is not the default, so that classic pictures stay as they were
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		CLabel(GetGameFont()).DrawClip(this->TopLeftPos.x + 6, this->TopLeftPos.y + 30, "isometric");
+	}
+
 	// If there was a click missile, draw it again here above the fog
 	if (clickMissile != nullptr) {
 		Vec2i pos = Map.MapPixelPosToTilePos(clickMissile->position);

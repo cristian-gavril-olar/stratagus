@@ -384,6 +384,17 @@ static int CclMissileCountForTest(lua_State *l)
 	return 1;
 }
 
+// R13 test hook only: stereo placement (-128 left to 127 right) and distance in tiles from the view's middle.
+static int CclSoundPlaceForTest(lua_State *l)
+{
+	LuaCheckArgs(l, 1);
+	extern int StereoForTest(const CUnit &unit);
+	const CUnit &unit = UnitManager->GetSlotUnit(LuaToNumber(l, 1));
+	lua_pushinteger(l, static_cast<signed char>(StereoForTest(unit)));
+	lua_pushinteger(l, ViewPointDistance(unit.tilePos));
+	return 2;
+}
+
 // R8 test hook only: remove a forest tile the way a finished harvest does.
 static int CclClearWoodTileForTest(lua_State *l)
 {
@@ -495,7 +506,18 @@ static int CclSetViewMode(lua_State *l)
 	if (!Projection::ParseViewMode(name.c_str(), mode)) {
 		LuaError(l, "SetViewMode: unknown view mode; valid values: classic, iso");
 	}
+	const bool changed = mode != Projection::CurrentViewMode;
 	Projection::CurrentViewMode = mode;
+	if (changed && Map.Info.MapWidth > 0 && GameRunning) {
+		SetViewportMode(UI.ViewportMode); // the viewport's size limits differ between the views
+	}
+	return 0;
+}
+
+static int CclSetMessageOffset(lua_State *l)
+{
+	LuaCheckArgs(l, 2);
+	SetMessageOffset(LuaToNumber(l, 1), LuaToNumber(l, 2));
 	return 0;
 }
 
@@ -2991,6 +3013,8 @@ void ScriptRegister()
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
 	lua_register(Lua, "ScrollForTest", CclScrollForTest);
 	lua_register(Lua, "CursorForTest", CclCursorForTest);
+	lua_register(Lua, "SetMessageOffset", CclSetMessageOffset);
+	lua_register(Lua, "SoundPlaceForTest", CclSoundPlaceForTest);
 	lua_register(Lua, "MissileCountForTest", CclMissileCountForTest);
 	lua_register(Lua, "MinimapScreenForTest", CclMinimapScreenForTest);
 	lua_register(Lua, "SetEdgePassForTest", CclSetEdgePassForTest);

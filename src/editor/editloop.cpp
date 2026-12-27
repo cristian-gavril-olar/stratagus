@@ -39,6 +39,8 @@
 
 #include "stratagus.h"
 
+#include "projection.h"
+
 #include "editor.h"
 
 #include "commands.h"
@@ -2214,6 +2216,9 @@ void EditorMainLoop()
 
 	bool start = true;
 
+	if (Projection::CurrentViewMode == Projection::ViewMode::Classic) {
+		UI.StatusLine.Set(_("The editor uses the classic view"));
+	}
 	while (Editor.Running) {
 		if (FrameCounter % CYCLES_PER_SECOND == 0) {
 			if (Editor.UpdateMinimap) {
@@ -2286,8 +2291,16 @@ void StartEditor(const char *filename)
 		// Map.Info.MapHeight = 64;
 	}
 
+	// R13: the editor works on the square grid only. It runs in the classic view and says so.
+	const Projection::ViewMode playing = Projection::CurrentViewMode;
+	Projection::CurrentViewMode = Projection::ViewMode::Classic;
+	if (playing != Projection::ViewMode::Classic) {
+		fprintf(stdout, "editor: the editor uses the classic view; the chosen view returns when you leave it\n");
+	}
+
 	// Run the editor.
 	EditorMainLoop();
+	Projection::CurrentViewMode = playing;
 
 	// Clear screen
 	Video.ClearScreen();
