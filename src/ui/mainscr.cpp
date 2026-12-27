@@ -48,6 +48,7 @@
 #include "map.h"
 #include "menus.h"
 #include "network.h"
+#include "projection.h"
 #include "player.h"
 #include "settings.h"
 #include "sound.h"
@@ -383,8 +384,29 @@ UStrInt GetComponent(const CUnitType &type, int index, EnumVariable e, int t)
 	return 0;
 }
 
+/// Isometric view: "Training x3" above the bar, or what the finished unit waits for
+static void DrawTrainingStatus(const CUnit &unit)
+{
+	if (!TrainingStatusPos || Projection::CurrentViewMode != Projection::ViewMode::Iso) {
+		return;
+	}
+	const int count = ranges::count_if(unit.Orders, [](const auto &order) { return order->Action == UnitAction::Train; });
+	if (count == 0 || unit.CurrentAction() != UnitAction::Train) {
+		return;
+	}
+	const COrder_Train &order = *static_cast<COrder_Train *>(unit.CurrentOrder());
+	const CPlayer &player = *unit.Player;
+	const int demand = order.GetUnitType().Stats[player.Index].Variables[DEMAND_INDEX].Value;
+	const bool stalled = order.IsDone(player) && demand > 0 && player.Demand + demand > player.Supply;
+	CLabel label(GetGameFont());
+	label.Draw(TrainingStatusPos->x, TrainingStatusPos->y,
+	           stalled ? Format(_("Waiting: build a %s"), FoodBuildingName().c_str())
+	                   : Format(_("Training x%d"), count));
+}
+
 static void DrawUnitInfo_Training(const CUnit &unit)
 {
+	DrawTrainingStatus(unit);
 	if (unit.Orders.size() == 1 || unit.Orders[1]->Action != UnitAction::Train) {
 		if (!UI.SingleTrainingText.empty()) {
 			CLabel label(*UI.SingleTrainingFont);

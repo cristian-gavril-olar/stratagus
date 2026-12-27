@@ -358,6 +358,11 @@ public:
 /**
 **  Defines the user interface.
 */
+/// Where the isometric panel writes the number of queued units; none in the game's own layout
+extern std::optional<PixelPos> TrainingStatusPos;
+/// The name of the building the player's side builds for more food
+extern std::string FoodBuildingName();
+
 class CUserInterface
 {
 public:

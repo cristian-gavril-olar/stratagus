@@ -34,6 +34,8 @@
 
 //@{
 
+class CPlayer;
+
 class COrder_Train : public COrder
 {
 	friend std::unique_ptr<COrder> COrder::NewActionTrain(CUnit &trainer, CUnitType &type);
@@ -60,6 +62,8 @@ public:
 	void ConvertUnitType(const CUnit &unit, CUnitType &newType);
 
 	const CUnitType &GetUnitType() const { return *Type; }
+	/// Finished, and only waiting until the new unit may appear (food)
+	bool IsDone(const CPlayer &player) const;
 private:
 	CUnitType *Type = nullptr; /// train a unit of this unit-type
 	int Ticks = 0;             /// Ticks to complete

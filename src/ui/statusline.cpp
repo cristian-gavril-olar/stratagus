@@ -49,11 +49,13 @@
 */
 void CStatusLine::Draw()
 {
-	if (!this->StatusLine.empty()) {
+	const std::string &announced = this->Announcement();
+	const std::string &text = announced.empty() ? this->StatusLine : announced;
+	if (!text.empty()) {
 		PushClipping();
 		SetClipping(this->TextX, this->TextY,
 					this->TextX + this->Width - 1, Video.Height - 1);
-		CLabel(*this->Font).DrawClip(this->TextX, this->TextY, this->StatusLine);
+		CLabel(*this->Font).DrawClip(this->TextX, this->TextY, text);
 		PopClipping();
 	}
 }
@@ -68,6 +70,21 @@ void CStatusLine::Set(const std::string &status)
 	if (KeyState != EKeyState::Input) {
 		this->StatusLine = status;
 	}
+}
+
+void CStatusLine::Announce(const std::string &message)
+{
+	this->Message = message;
+	this->MessageStart = GameCycle;
+}
+
+const std::string &CStatusLine::Announcement()
+{
+	// gone after 4 seconds, and at once when the cycle counter goes back (a new or a loaded game)
+	if (GameCycle < this->MessageStart || GameCycle - this->MessageStart >= 4 * CYCLES_PER_SECOND) {
+		this->Message.clear();
+	}
+	return this->Message;
 }
 
 /**
@@ -106,6 +123,9 @@ void CStatusLine::ClearCosts()
 */
 void CStatusLine::DrawCosts()
 {
+	if (!this->Announcement().empty()) {
+		return; // the costs would be written over the message
+	}
 	int x = UI.StatusLine.TextX + 268;
 	CLabel label(GetGameFont());
 	if (this->Costs[ManaResCost]) {

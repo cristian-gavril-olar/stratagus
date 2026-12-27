@@ -46,6 +46,10 @@ public:
 	void Draw();
 	void DrawCosts();
 	void Set(const std::string &status);
+	/// A message that stays for a few seconds, whatever the pointer is over
+	void Announce(const std::string &message);
+	/// The announced message while it lasts, else nothing
+	const std::string &Announcement();
 	void SetCosts(int mana, int food, const int *costs);
 	const std::string &Get() const { return this->StatusLine; }
 	void Clear();
@@ -60,6 +64,8 @@ public:
 
 private:
 	std::string StatusLine;
+	std::string Message;
+	unsigned long MessageStart = 0;
 };
 
 //@}

@@ -178,7 +178,7 @@ extern void SendCommandResource(CUnit &unit, CUnit &dest, EFlushMode flush);
 /// Send return goods command
 extern void SendCommandReturnGoods(CUnit &unit, CUnit *dest, EFlushMode flush);
 /// Send train command
-extern void SendCommandTrainUnit(CUnit &unit, CUnitType &what, EFlushMode flush);
+extern void SendCommandTrainUnit(CUnit &unit, CUnitType &what, EFlushMode flush, int nth = 0);
 /// Send cancel training command
 extern void SendCommandCancelTraining(CUnit &unit, int slot, const CUnitType *type);
 /// Send upgrade to command

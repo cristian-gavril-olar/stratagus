@@ -177,6 +177,11 @@ static void AnimateActionTrain(CUnit &unit)
 	}
 }
 
+bool COrder_Train::IsDone(const CPlayer &player) const
+{
+	return this->Ticks >= this->Type->Stats[player.Index].Costs[TimeCost];
+}
+
 void COrder_Train::Execute(CUnit &unit) /* override */
 {
 	AnimateActionTrain(unit);
