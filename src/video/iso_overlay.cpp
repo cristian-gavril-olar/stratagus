@@ -215,6 +215,8 @@ void Load(const CGraphic *classic, const std::string &classicPath, const PixelSi
 		return made.Sprite;
 	};
 	variant.Build = extra("_build");
+	variant.Damaged1 = extra("_damaged1");
+	variant.Damaged2 = extra("_damaged2");
 	Variants[classic] = variant;
 }
 

@@ -858,6 +858,27 @@ static CPlayerColorGraphic *IsoConstructionPicture(const CUnitType &type, const 
 }
 
 /**
+**  The damaged replacement of a finished building, by the same health percentages as its fire (below 75 and 50), or
+**  nullptr. Read at draw time and only for a building the local player sees: a remembered one stays intact.
+*/
+static CPlayerColorGraphic *IsoDamagedPicture(const CUnit &unit, const CUnitType &type, bool visible)
+{
+	if (Projection::CurrentViewMode != Projection::ViewMode::Iso || !type.Building || !visible
+		|| unit.Variable[HP_INDEX].Max == 0) {
+		return nullptr;
+	}
+	const IsoOverlay::Variant *variant = IsoOverlay::Find(type.Sprite.get());
+	if (variant == nullptr) {
+		return nullptr;
+	}
+	const int percent = (100 * unit.Variable[HP_INDEX].Value) / unit.Variable[HP_INDEX].Max;
+	if (percent < 50 && variant->Damaged2 != nullptr) {
+		return variant->Damaged2.get();
+	}
+	return percent < 75 ? variant->Damaged1.get() : nullptr;
+}
+
+/**
 **  Draw construction shadow.
 **
 **  @param unit    Unit pointer.
@@ -1087,7 +1108,10 @@ void CUnit::Draw(const CViewport &vp) const
 		// Draw the future unit type, if upgrading to it.
 		//
 	} else {
-		DrawUnitType(*type, sprite.get(), Colors < 0 ? GameSettings.Presets[player].PlayerColor : Colors, frame, screenPos);
+		CPlayerColorGraphic *damaged = state == 0 && action != UnitAction::Die
+		                               ? IsoDamagedPicture(*this, *type, IsVisible || ReplayRevealMap) : nullptr;
+		DrawUnitType(*type, damaged != nullptr ? damaged : sprite.get(),
+		             Colors < 0 ? GameSettings.Presets[player].PlayerColor : Colors, damaged != nullptr ? 0 : frame, screenPos);
 	}
 
 	// Unit's extras not fully supported.. need to be decorations themselves.

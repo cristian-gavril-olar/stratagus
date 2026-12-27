@@ -38,6 +38,9 @@ struct Variant {
 	/// A building's construction sheet, <name>_build.png: one frame for each entry of its construction, or null.
 	/// It is a picture of its own: Find() gives it the same size, offset and mask rules.
 	std::shared_ptr<CPlayerColorGraphic> Build;
+	/// <name>_damaged1.png and _damaged2.png: drawn below 75 % and 50 % health, or null.
+	std::shared_ptr<CPlayerColorGraphic> Damaged1;
+	std::shared_ptr<CPlayerColorGraphic> Damaged2;
 };
 
 /// R8: a picture of a terrain kind ("forest", "rock"), standing on a tile.
