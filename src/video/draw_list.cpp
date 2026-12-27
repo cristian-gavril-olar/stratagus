@@ -106,7 +106,7 @@ const CUnit *CurrentUnit()
 	return Current;
 }
 
-bool BrightOutline = false;
+bool DarkOutline = false;
 bool NoOutline = false;
 
 void DrawOutlines()
@@ -144,11 +144,11 @@ void DrawOutlines()
 		if (!any) {
 			continue;
 		}
-		Outlines[i] = OutlinePixels(ShapeOf(item), covered, width, BrightOutline && width >= 3 ? 2 : 1);
+		Outlines[i] = OutlinePixels(ShapeOf(item), covered, width, !DarkOutline && width >= 3 ? 2 : 1);
 		const CColor team = PlayerColorsRGB[item.PlayerColor][0];
 		const Uint32 teamColour = Video.MapRGB(TheScreen->format, team.R, team.G, team.B);
-		const Uint32 edgeColour = BrightOutline ? Video.MapRGB(TheScreen->format, 255, 244, 214)
-		                                        : Video.MapRGB(TheScreen->format, team.R / 4, team.G / 4, team.B / 4);
+		const Uint32 edgeColour = DarkOutline ? Video.MapRGB(TheScreen->format, team.R / 4, team.G / 4, team.B / 4)
+		                                      : Video.MapRGB(TheScreen->format, 255, 244, 214); // D16: cream (Zamolxe)
 		for (int y = 0; y < item.Size.y; ++y) {
 			for (int x = 0; x < item.Size.x; ++x) {
 				const uint8_t value = Outlines[i][y * item.Size.x + x];

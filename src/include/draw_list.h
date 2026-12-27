@@ -77,8 +77,8 @@ const CUnit *CurrentUnit();
 /// D15-D17: draw the outlines of the covered parts of mobile units, after the world and fog.
 void DrawOutlines();
 
-/// F7 comparison only: the outline's outer edge light (cream) instead of dark.
-extern bool BrightOutline;
+/// Test support: the earlier dark outer edge instead of the cream one.
+extern bool DarkOutline;
 /// Test support: draw no outline at all, to find the pixels the pass changes.
 extern bool NoOutline;
 

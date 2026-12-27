@@ -445,11 +445,11 @@ static int CclIsoGroundForTest(lua_State *l)
 	return 1;
 }
 
-// F7 comparison only: the second outline version.
-static int CclSetBrightOutlineForTest(lua_State *l)
+// F7 test hook only: the earlier outline with a dark edge.
+static int CclSetDarkOutlineForTest(lua_State *l)
 {
 	LuaCheckArgs(l, 1);
-	DrawList::BrightOutline = LuaToBoolean(l, 1);
+	DrawList::DarkOutline = LuaToBoolean(l, 1);
 	return 0;
 }
 
@@ -3080,7 +3080,7 @@ void ScriptRegister()
 	lua_register(Lua, "ScrollForTest", CclScrollForTest);
 	lua_register(Lua, "CursorForTest", CclCursorForTest);
 	lua_register(Lua, "SetNoOutlineForTest", CclSetNoOutlineForTest);
-	lua_register(Lua, "SetBrightOutlineForTest", CclSetBrightOutlineForTest);
+	lua_register(Lua, "SetDarkOutlineForTest", CclSetDarkOutlineForTest);
 	lua_register(Lua, "DefineIsoGround", CclDefineIsoGround);
 	lua_register(Lua, "IsoGroundForTest", CclIsoGroundForTest);
 	lua_register(Lua, "UnmappedGroundForTest", CclUnmappedGroundForTest);
