@@ -1037,6 +1037,9 @@ static int CclOrderUnit(lua_State *l)
 			} else if (order == "attack") {
 				CUnit *attack = TargetOnMap(*unit, dpos1, dpos2);
 				CommandAttack(*unit, (dpos1 + dpos2) / 2, attack, EFlushMode::On);
+			} else if (order == "repair") {
+				CUnit *damaged = TargetOnMap(*unit, dpos1, dpos2);
+				CommandRepair(*unit, (dpos1 + dpos2) / 2, damaged, EFlushMode::On);
 			} else if (order == "resource") {
 				CUnit *resource = TargetOnMap(*unit, dpos1, dpos2);
 				if (resource != nullptr) {
