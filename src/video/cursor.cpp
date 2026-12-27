@@ -35,6 +35,7 @@
 ----------------------------------------------------------------------------*/
 
 #include "stratagus.h"
+#include "projection.h"
 
 #include "cursor.h"
 #include "intern_video.h"
@@ -231,7 +232,10 @@ static void DrawBuildingCursor()
 	// Align to grid
 	const CViewport &vp = *UI.MouseViewport;
 	const Vec2i mpos = vp.ScreenToTilePos(CursorScreenPos);
-	const PixelPos screenPos = vp.TilePosToScreen_TopLeft(mpos);
+	const bool iso = Projection::CurrentViewMode == Projection::ViewMode::Iso;
+	// R11: in Iso the preview stands where the building will: centred on the diamonds of its footprint
+	const PixelPos screenPos = iso ? UnitScreenAnchor(vp, Map.TilePosToMapPixelPos_TopLeft(mpos), CursorBuilding->GetPixelSize())
+	                               : vp.TilePosToScreen_TopLeft(mpos);
 
 	//
 	//  Draw building
@@ -302,8 +306,12 @@ static void DrawBuildingCursor()
 			} else {
 				color = ColorRed;
 			}
-			Video.FillTransRectangleClip(color, screenPos.x + w * PixelTileSize.x,
-										 screenPos.y + h * PixelTileSize.y, PixelTileSize.x, PixelTileSize.y, 95);
+			if (iso) {
+				vp.FillTileDiamond(posIt, color, 95);
+			} else {
+				Video.FillTransRectangleClip(color, screenPos.x + w * PixelTileSize.x,
+				                             screenPos.y + h * PixelTileSize.y, PixelTileSize.x, PixelTileSize.y, 95);
+			}
 		}
 	}
 	PopClipping();

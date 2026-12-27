@@ -135,13 +135,14 @@ public:
 	PixelSize GetPixelSize() const;
 	const PixelPos &GetTopLeftPos() const { return TopLeftPos;}
 	const PixelPos &GetBottomRightPos() const { return BottomRightPos;}
+	/// R4/R9 (Iso): fill exactly the screen pixels that belong to a map tile.
+	void FillTileDiamond(const Vec2i &tile, Uint32 colour, int alpha) const;
+
 private:
 	/// Set the current map view to x,y(upper,left corner)
 	void Set(const PixelPos &mapPixelPos);
 	/// Draw the map grid for debug purposes
 	void DrawMapGridInViewport() const;
-	/// R4/R9 (Iso): fill exactly the screen pixels that belong to a map tile.
-	void FillTileDiamond(const Vec2i &tile, Uint32 colour, int alpha) const;
 	/** Draw the map background.
 	 * The template parameter graphicalTileIsLogicalTile selects the specialization.
 	 * Drawing maps where graphical and logical tile sizes differ implies some extra
