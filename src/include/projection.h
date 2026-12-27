@@ -41,6 +41,10 @@ enum class ViewMode {
 	Iso,
 };
 
+/// R3: parse a view-mode name ("classic" or "iso"). Returns false for anything else; the valid names are listed by ViewModeChoices().
+bool ParseViewMode(const char *text, ViewMode &out);
+const char *ViewModeChoices();
+
 /// Whole-pixel position in map space (tile x TilePixels + offset).
 struct MapPixel {
 	int x;

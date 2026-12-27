@@ -22,6 +22,7 @@
 
 #include <cmath>
 #include <random>
+#include <string>
 #include <utility>
 
 using Projection::MapPixel;
@@ -312,4 +313,27 @@ TEST_CASE("R1.2: 1x gives exactly the R1.1 results, Classic is unaffected, and a
 	CHECK(Projection::AutoWorldScale(1299) == Projection::WorldScale::X1_5);
 	CHECK(Projection::AutoWorldScale(1300) == Projection::WorldScale::X2);
 	CHECK(Projection::AutoWorldScale(1080) == Projection::WorldScale::X1_5);  // 1920x1080 target
+}
+
+// ---- R3: choosing the mode (launch-option parser) ----
+
+TEST_CASE("R3: view mode names: classic and iso are accepted, anything else is refused with the valid list")
+{
+	Projection::ViewMode m = Projection::ViewMode::Iso;
+	CHECK(Projection::ParseViewMode("classic", m));
+	CHECK(m == Projection::ViewMode::Classic);
+	CHECK(Projection::ParseViewMode("iso", m));
+	CHECK(m == Projection::ViewMode::Iso);
+	CHECK_FALSE(Projection::ParseViewMode("Iso", m));       // case matters
+	CHECK_FALSE(Projection::ParseViewMode("isometric", m));
+	CHECK_FALSE(Projection::ParseViewMode("", m));
+	CHECK_FALSE(Projection::ParseViewMode(nullptr, m));
+	const std::string choices = Projection::ViewModeChoices();
+	CHECK(choices.find("classic") != std::string::npos);
+	CHECK(choices.find("iso") != std::string::npos);
+}
+
+TEST_CASE("R3: Classic is the default in code")
+{
+	CHECK(Projection::CurrentViewMode == Projection::ViewMode::Classic);
 }

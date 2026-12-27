@@ -182,6 +182,7 @@ extern void beos_init(int argc, char **argv);
 #endif
 
 #include "stratagus.h"
+#include "projection.h"
 
 #include "ai.h"
 #include "editor.h"
@@ -559,7 +560,7 @@ void ParseCommandLine(int argc, char **argv, Parameters &parameters)
 	}
 
 	for (;;) {
-		switch (getopt(argc, argv, "abc:d:D:eE:FgG:hiI:lN:oOP:prs:S:u:v:W?-")) {
+		switch (getopt(argc, argv, "abc:d:D:eE:FgG:hiI:lN:oOP:prs:S:u:v:V:W?-")) {
 			case 'a':
 				EnableAssert = true;
 				continue;
@@ -640,6 +641,16 @@ void ParseCommandLine(int argc, char **argv, Parameters &parameters)
 					Usage();
 					exit(-1);
 				}
+				continue;
+			}
+			case 'V': {
+				Projection::ViewMode mode;
+				if (!Projection::ParseViewMode(optarg, mode)) {
+					ErrorPrint("%s: unknown view mode '%s'; valid values: %s\n", argv[0], optarg, Projection::ViewModeChoices());
+					Usage();
+					exit(-1);
+				}
+				Projection::CurrentViewMode = mode;
 				continue;
 			}
 			case 'W':

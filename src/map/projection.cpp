@@ -18,10 +18,34 @@
 
 #include <string>
 
+#include <string>
+
 namespace Projection
 {
 
 ViewMode CurrentViewMode = ViewMode::Classic;
+
+bool ParseViewMode(const char *text, ViewMode &out)
+{
+	if (text == nullptr) {
+		return false;
+	}
+	const std::string t(text);
+	if (t == "classic") {
+		out = ViewMode::Classic;
+		return true;
+	}
+	if (t == "iso") {
+		out = ViewMode::Iso;
+		return true;
+	}
+	return false;
+}
+
+const char *ViewModeChoices()
+{
+	return "classic, iso";
+}
 
 namespace
 {
