@@ -279,6 +279,10 @@ std::vector<CUnit *> Select(const Vec2i &ltPos, const Vec2i &rbPos, Pred pred)
 	Vec2i maxPos = rbPos;
 
 	Map.FixSelectionArea(minPos, maxPos);
+	// a box wholly off the map is empty after clamping; the loops below would walk past the map
+	if (minPos.x > maxPos.x || minPos.y > maxPos.y) {
+		return {};
+	}
 	return SelectFixed<selectMax>(minPos, maxPos, pred);
 }
 
@@ -320,6 +324,9 @@ CUnit *FindUnit_If(const Vec2i &ltPos, const Vec2i &rbPos, Pred pred)
 	Vec2i maxPos = rbPos;
 
 	Map.FixSelectionArea(minPos, maxPos);
+	if (minPos.x > maxPos.x || minPos.y > maxPos.y) {
+		return nullptr;
+	}
 	return FindUnit_IfFixed(minPos, maxPos, pred);
 }
 
