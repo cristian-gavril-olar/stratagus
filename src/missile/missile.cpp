@@ -41,6 +41,7 @@
 #include "font.h"
 #include "iolib.h"
 #include "luacallback.h"
+#include "iso_overlay.h"
 #include "map.h"
 #include "player.h"
 #include "sound.h"
@@ -521,6 +522,7 @@ void Missile::DrawMissile(const CViewport &vp) const
 			break;
 		default:
 			if (Type->G) {
+				IsoOverlay::NoteFallback(Type->G.get()); // missiles have no replacement yet (R13)
 				this->Type->DrawMissileType(this->SpriteFrame, screenPixelPos);
 			}
 			break;

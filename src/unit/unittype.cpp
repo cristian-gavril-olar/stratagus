@@ -40,6 +40,8 @@
 #include "animation/animation_frame.h"
 #include "construct.h"
 #include "iolib.h"
+#include "iso_overlay.h"
+#include "projection.h"
 #include "luacallback.h"
 #include "map.h"
 #include "missile.h"
@@ -812,10 +814,21 @@ std::pair<CUnitType *, bool> NewUnitTypeSlot(std::string_view ident)
 void DrawUnitType(const CUnitType &type, CPlayerColorGraphic *sprite, int colorIndex, int frame, const PixelPos &screenPos)
 {
 	PixelPos pos = screenPos;
+	PixelSize size(type.Width, type.Height);
+	PixelPos offset = type.Offset;
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		if (const IsoOverlay::Variant *variant = IsoOverlay::Find(sprite)) {
+			sprite = variant->Sprite.get();
+			size = variant->Size;
+			offset = variant->Offset;
+		} else {
+			IsoOverlay::NoteFallback(sprite);
+		}
+	}
 	// FIXME: move this calculation to high level.
-	pos.x -= (type.Width - type.TileWidth * PixelTileSize.x) / 2;
-	pos.y -= (type.Height - type.TileHeight * PixelTileSize.y) / 2;
-	pos += type.Offset;
+	pos.x -= (size.x - type.TileWidth * PixelTileSize.x) / 2;
+	pos.y -= (size.y - type.TileHeight * PixelTileSize.y) / 2;
+	pos += offset;
 
 	if (type.Flip) {
 		if (frame < 0) {
@@ -943,6 +956,23 @@ void LoadUnitTypeSprite(CUnitType &type)
 		}
 	}
 
+	// D19: the isometric replacements of the pictures loaded above, when the overlay has them
+	const PixelSize classicSize(type.Width, type.Height);
+	auto loadReplacement = [&](const CGraphic *classic, const std::string &path) {
+		IsoOverlay::Load(classic, path, classicSize, type.Offset, type.Flip);
+	};
+	loadReplacement(type.Sprite.get(), type.File);
+	loadReplacement(type.AltSprite.get(), type.AltFile);
+	if (type.BoolFlag[HARVESTER_INDEX].value) {
+		for (int i = 0; i < MaxCosts; ++i) {
+			auto &resinfo = type.ResInfo[i];
+			if (resinfo) {
+				loadReplacement(resinfo->SpriteWhenLoaded.get(), resinfo->FileWhenLoaded);
+				loadReplacement(resinfo->SpriteWhenEmpty.get(), resinfo->FileWhenEmpty);
+			}
+		}
+	}
+
 	if (!type.Portrait.Anims.empty()) {
 		for (size_t i = 0; i < type.Portrait.Anims.size(); ++i) {
 			type.Portrait.Anims[i] = Animation::New(type.Portrait.Files[i]);
@@ -1006,6 +1036,7 @@ void CUnitTypeVar::Clear()
 */
 void CleanUnitTypes()
 {
+	IsoOverlay::Clear();
 	DebugPrint("FIXME: icon, sounds not freed.\n");
 	FreeAnimations();
 

@@ -333,6 +333,7 @@ set(video_SRCS
 	src/video/cursor.cpp
 	src/video/font.cpp
 	src/video/graphic.cpp
+	src/video/iso_overlay.cpp
 	src/video/linedraw.cpp
 	src/video/animation.cpp
 	src/video/movie.cpp

@@ -48,6 +48,7 @@
 #include "editor.h"
 #include "font.h"
 #include "interface.h"
+#include "iso_overlay.h"
 #include "map.h"
 #include "player.h"
 #include "script.h"
@@ -696,6 +697,7 @@ void DrawShadow(const CUnitType &type, int frame, const PixelPos &screenPos, cha
 	if (!type.ShadowSprite) {
 		return;
 	}
+	IsoOverlay::NoteFallback(type.ShadowSprite.get()); // shadows have no replacement yet (R13)
 	PixelPos pos = screenPos;
 	pos.x -= (type.ShadowWidth - type.TileWidth * PixelTileSize.x) / 2;
 	pos.y -= (type.ShadowHeight - type.TileHeight * PixelTileSize.y) / 2;
@@ -880,6 +882,7 @@ static void DrawConstruction(const int player, const CConstructionFrame &cframe,
 	PixelPos pos = screenPos;
 	if (cframe.File == ConstructionFileType::Construction) {
 		CConstruction &construction = *type.Construction;
+		IsoOverlay::NoteFallback(construction.Sprite.get()); // construction pictures have no replacement yet (R13)
 		pos.x -= construction.Width / 2;
 		pos.y -= construction.Height / 2;
 #ifdef DYNAMIC_LOAD

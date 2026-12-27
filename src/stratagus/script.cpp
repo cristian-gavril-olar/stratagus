@@ -39,6 +39,7 @@
 #include "font.h"
 #include "game.h"
 #include "iolib.h"
+#include "iso_overlay.h"
 #include "parameters.h"
 #include "stratagus.h"
 #include "projection.h"
@@ -431,6 +432,38 @@ static int CclSyncHashValue(lua_State *l)
 {
 	lua_pushinteger(l, static_cast<lua_Integer>(SyncHash));
 	return 1;
+}
+
+// D19: SetIsoOverlay(directory) and DefineIsoImage(classicPath, {size = {w, h}, offset = {x, y}}), sizes in 1x pixels.
+static int CclSetIsoOverlay(lua_State *l)
+{
+	IsoOverlay::SetDirectory(std::string{LuaToString(l, 1)});
+	return 0;
+}
+
+static int CclDefineIsoImage(lua_State *l)
+{
+	const std::string path(LuaToString(l, 1));
+	if (!lua_istable(l, 2)) {
+		LuaError(l, "DefineIsoImage: expected a table with size and offset");
+	}
+	PixelSize size(0, 0);
+	PixelPos offset(0, 0);
+	for (lua_pushnil(l); lua_next(l, 2); lua_pop(l, 1)) {
+		const std::string key(LuaToString(l, -2));
+		if (key == "size") {
+			CclGetPos(l, &size.x, &size.y);
+		} else if (key == "offset") {
+			CclGetPos(l, &offset.x, &offset.y);
+		} else {
+			LuaError(l, "DefineIsoImage: unknown key");
+		}
+	}
+	if (size.x <= 0 || size.y <= 0) {
+		LuaError(l, "DefineIsoImage: size is required");
+	}
+	IsoOverlay::Define(path, size, offset);
+	return 0;
 }
 
 // R2 test hook: save the current frame as a PNG at a script-chosen point (SaveScreenshotPNG).
@@ -2838,6 +2871,8 @@ void ScriptRegister()
 	lua_register(Lua, "Load", CclLoad);
 	lua_register(Lua, "SaveScreenshotPNG", CclSaveScreenshotPNG);
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
+	lua_register(Lua, "SetIsoOverlay", CclSetIsoOverlay);
+	lua_register(Lua, "DefineIsoImage", CclDefineIsoImage);
 	lua_register(Lua, "SetViewModeForTest", CclSetViewModeForTest);
 	lua_register(Lua, "GetViewMode", CclGetViewMode);
 	lua_register(Lua, "FogStateForTest", CclFogStateForTest);
