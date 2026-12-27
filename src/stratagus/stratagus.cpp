@@ -471,7 +471,9 @@ static void Usage()
 		"\t-r\t\tIndicate a rapid start. Skips a few things like title screens\n"
 		"\t-s sleep\tNumber of frames for the AI to sleep before it starts\n"
 		"\t-S speed\tSync speed (100 = 30 frames/s)\n"
+		"\t-U scale\tIsometric world scale: auto, 1, 1.5 or 2 (default: the saved setting, else auto)\n"
 		"\t-u userpath\tPath where stratagus saves preferences, log and savegame. Use 'userhome' to force platform-default userhome directory.\n"
+		"\t-V view\t\tMap view: classic or iso (default: the saved setting, else classic)\n"
 		"\t-v mode\t\tVideo mode resolution in format <xres>x<yres>\n"
 		"\t-W\t\tWindowed video mode. Optionally takes a window size in <xres>x<yres>\n"
 		"map is relative to StratagusLibPath=datapath, use ./map for relative to cwd\n",
