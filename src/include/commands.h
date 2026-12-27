@@ -194,6 +194,17 @@ extern void
 SendCommandSpellCast(CUnit &unit, const Vec2i &pos, CUnit *dest, int spellid, EFlushMode flush);
 /// Send auto spell cast command
 extern void SendCommandAutoSpellCast(CUnit &unit, int spellid, int on);
+/// While one of these exists a map or saved game is loading: diplomacy and shared vision set by its scripts apply at once
+/// (a queued command would be thrown away when the game starts).
+class MapLoadingScope
+{
+public:
+	MapLoadingScope();
+	~MapLoadingScope();
+	MapLoadingScope(const MapLoadingScope &) = delete;
+	MapLoadingScope &operator=(const MapLoadingScope &) = delete;
+};
+
 /// Send diplomacy command
 extern void SendCommandDiplomacy(int player, EDiplomacy state, int opponent);
 /// Send shared vision command
