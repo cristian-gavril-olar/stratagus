@@ -347,13 +347,24 @@ static int CclDrawListForTest(lua_State *l)
 	lua_newtable(l);
 	for (size_t i = 0; i < items.size(); ++i) {
 		const DrawList::Item &item = items[i];
-		const std::string text = item.Unit->Type->Ident + ":" + std::to_string(item.Frame) + ":" + std::to_string(item.Pos.x)
+		const std::string text = (item.Unit ? item.Unit->Type->Ident : std::string("upright")) + ":" + std::to_string(item.Frame) + ":" + std::to_string(item.Pos.x)
 		                         + ":" + std::to_string(item.Pos.y) + ":" + std::to_string(item.Size.x) + ":" + std::to_string(item.Size.y)
 		                         + ":" + (item.Occluder ? "1" : "0") + ":" + (item.Outlined ? "1" : "0");
 		lua_pushstring(l, text.c_str());
 		lua_rawseti(l, -2, i + 1);
 	}
 	return 1;
+}
+
+// R8 test hook only: remove a forest tile the way a finished harvest does.
+static int CclClearWoodTileForTest(lua_State *l)
+{
+	LuaCheckArgs(l, 2);
+	const Vec2i pos(LuaToNumber(l, 1), LuaToNumber(l, 2));
+	if (Map.Info.IsPointOnMap(pos)) {
+		Map.ClearTile(pos);
+	}
+	return 0;
 }
 
 // R5 test hook only: scroll the selected viewport by a screen movement, the same call keys and mouse scrolling use.
@@ -499,6 +510,35 @@ static int CclDefineIsoImage(lua_State *l)
 		LuaError(l, "DefineIsoImage: size is required");
 	}
 	IsoOverlay::Define(path, size, offset);
+	return 0;
+}
+
+// R8: DefineIsoTerrain(kind, {variants = n, size = {w, h}, offset = {x, y}}), sizes in 1x pixels.
+static int CclDefineIsoTerrain(lua_State *l)
+{
+	const std::string kind(LuaToString(l, 1));
+	if (!lua_istable(l, 2)) {
+		LuaError(l, "DefineIsoTerrain: expected a table");
+	}
+	int variants = 1;
+	PixelSize size(0, 0);
+	PixelPos offset(0, 0);
+	for (lua_pushnil(l); lua_next(l, 2); lua_pop(l, 1)) {
+		const std::string key(LuaToString(l, -2));
+		if (key == "variants") {
+			variants = LuaToNumber(l, -1);
+		} else if (key == "size") {
+			CclGetPos(l, &size.x, &size.y);
+		} else if (key == "offset") {
+			CclGetPos(l, &offset.x, &offset.y);
+		} else {
+			LuaError(l, "DefineIsoTerrain: unknown key");
+		}
+	}
+	if (size.x <= 0 || size.y <= 0 || variants < 1 || (kind != "forest" && kind != "rock")) {
+		LuaError(l, "DefineIsoTerrain: kind forest or rock, variants and size are required");
+	}
+	IsoOverlay::DefineTerrain(kind, variants, size, offset);
 	return 0;
 }
 
@@ -2909,9 +2949,11 @@ void ScriptRegister()
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
 	lua_register(Lua, "ScrollForTest", CclScrollForTest);
 	lua_register(Lua, "CursorForTest", CclCursorForTest);
+	lua_register(Lua, "ClearWoodTileForTest", CclClearWoodTileForTest);
 	lua_register(Lua, "DrawListForTest", CclDrawListForTest);
 	lua_register(Lua, "SetIsoOverlay", CclSetIsoOverlay);
 	lua_register(Lua, "DefineIsoImage", CclDefineIsoImage);
+	lua_register(Lua, "DefineIsoTerrain", CclDefineIsoTerrain);
 	lua_register(Lua, "SetViewModeForTest", CclSetViewModeForTest);
 	lua_register(Lua, "GetViewMode", CclGetViewMode);
 	lua_register(Lua, "FogStateForTest", CclFogStateForTest);

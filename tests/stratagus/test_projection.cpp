@@ -17,6 +17,10 @@
 
 #include <doctest.h>
 
+#include <chrono>
+#include <cstdio>
+#include <vector>
+
 #include "map.h"
 #include "projection.h"
 #include "tile.h"
@@ -652,4 +656,75 @@ TEST_CASE("R5: a screen scroll and its reverse move the map by exactly opposite 
 		CHECK(c.x == 7);
 		CHECK(c.y == -9);
 	}
+}
+
+TEST_CASE("R8 PlacedOrder: only pictures that touch on screen are ordered")
+{
+	const Projection::Placed behind{{0, 0, 1, 1}, 0, 0, 64, 96};
+	const Projection::Placed front{{1, 1, 2, 2}, 0, 32, 64, 128};
+	const Projection::Placed apart{{1, 1, 2, 2}, 64, 0, 128, 96};
+	CHECK(Projection::PlacedOrder(behind, front) == -1);
+	CHECK(Projection::PlacedOrder(front, behind) == 1);
+	CHECK(Projection::PlacedOrder(behind, apart) == 0);
+}
+
+TEST_CASE("R8 TileVariant: fixed by position, in range, and uses every picture")
+{
+	int seen[3] = {};
+	for (int y = 0; y < 16; ++y) {
+		for (int x = 0; x < 16; ++x) {
+			const int v = Projection::TileVariant(x, y, 3);
+			REQUIRE(v >= 0);
+			REQUIRE(v < 3);
+			CHECK(v == Projection::TileVariant(x, y, 3));
+			seen[v]++;
+		}
+	}
+	for (int count : seen) {
+		CHECK(count > 40);
+	}
+	CHECK(Projection::TileVariant(5, 9, 1) == 0);
+}
+
+TEST_CASE("R8 sort: a dense forest with units keeps every touching pair in footprint order")
+{
+	struct Thing {
+		Projection::Placed placed;
+		long long number;
+	};
+	// 30 x 30 trees on every other tile pattern, 40 units in the gaps, pictures 64 x 96 on 64 x 32 diamonds
+	auto thing = [](int x, int y, int w, int h, long long bias) {
+		const int sx = (x - y) * 32, sy = (x + y + 1) * 16;
+		return Thing{{{x, y, x + 1, y + 1}, sx - w / 2, sy + 16 - h, sx + w / 2, sy + 16},
+		             (static_cast<long long>(x + y + 2) << 32) + bias};
+	};
+	std::vector<Thing> things;
+	for (int y = 0; y < 31; ++y) {
+		for (int x = 0; x < 30; ++x) {
+			if ((x * 7 + y * 3) % 23 == 0) {
+				things.push_back(thing(x, y, 72, 72, (1 << 24) + x));
+			} else {
+				things.push_back(thing(x, y, 64, 96, x));
+			}
+		}
+	}
+	const auto started = std::chrono::steady_clock::now();
+	Projection::SortByRelation(things,
+	                           [](const Thing &) { return 40; },
+	                           [](const Thing &t) { return t.number; },
+	                           [](const Thing &t) { return t.placed; },
+	                           [](const Projection::Placed &a, const Projection::Placed &b) { return Projection::PlacedOrder(a, b); });
+	const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - started).count();
+	std::printf("R8 sort of %zu things: %.2f ms\n", things.size(), ms);
+	int wrong = 0, touching = 0;
+	for (size_t i = 0; i < things.size(); ++i) {
+		for (size_t j = i + 1; j < things.size(); ++j) {
+			const int order = Projection::PlacedOrder(things[i].placed, things[j].placed);
+			touching += order != 0;
+			wrong += order == 1; // the later one should be behind the earlier one
+		}
+	}
+	CHECK(touching > 1000);
+	CHECK(wrong == 0);
+	CHECK(ms < 50.0); // the frame-time limit is measured by R17 on the release build
 }

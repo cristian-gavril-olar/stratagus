@@ -191,6 +191,7 @@ set(map_SRCS
 	src/map/script_map.cpp
 	src/map/script_tileset.cpp
 	src/map/tileset.cpp
+	src/map/upright.cpp
 )
 source_group(map FILES ${map_SRCS})
 

@@ -44,6 +44,7 @@
 #include "player.h"
 #include "tileset.h"
 #include "unit.h"
+#include "upright.h"
 #include "unittype.h"
 #include "ui.h"
 #include "video.h"
@@ -525,6 +526,83 @@ static void ShowUnitName(const CViewport &vp, PixelPos pos, CUnit *unit, bool hi
 	}
 }
 
+/// One thing drawn in the ground-up pass: a unit, or (isometric only) an upright.
+struct WorldItem {
+	const CUnit *Unit = nullptr;
+	Upright::Item Tree;
+	int Level = 0;
+	long long Number = 0;
+	Projection::Placed Placed{};
+};
+
+/// The units in their draw order; in the isometric view the uprights are sorted in among them (R8).
+static std::vector<WorldItem> WorldItems(const CViewport &vp, const std::vector<CUnit *> &units)
+{
+	std::vector<WorldItem> items;
+	items.reserve(units.size());
+	for (const CUnit *unit : units) {
+		WorldItem item;
+		item.Unit = unit;
+		item.Level = UnitDrawLevelForView(*unit);
+		items.push_back(item);
+	}
+	if (Projection::CurrentViewMode != Projection::ViewMode::Iso) {
+		return items;
+	}
+	const std::vector<Upright::Item> uprights = Upright::Collect(vp);
+	if (uprights.empty()) {
+		return items;
+	}
+	const int H = Projection::DiamondHeight(Projection::CurrentWorldScale);
+	for (WorldItem &item : items) {
+		const CUnit &unit = *item.Unit;
+		const Vec2i &p = unit.tilePos;
+		item.Placed.foot = {p.x, p.y, p.x + unit.Type->TileWidth, p.y + unit.Type->TileHeight};
+		// a generous box around the unit's picture: an extra relation costs little, a missing one is visible
+		const PixelPos c = vp.MapToScreenPixelPos(unit.GetMapPixelPosCenter());
+		const int reach = std::max({unit.Type->Width, unit.Type->Height, unit.Type->TileWidth * 64}) * H / 32;
+		item.Placed.left = c.x - reach;
+		item.Placed.right = c.x + reach;
+		item.Placed.top = c.y - reach;
+		item.Placed.bottom = c.y + reach;
+		// depth first, so that a unit is drawn after an upright at the same depth
+		item.Number = (static_cast<long long>(item.Placed.foot.x1 + item.Placed.foot.y1) << 32) + (1 << 24) + UnitNumber(unit);
+	}
+	for (const Upright::Item &upright : uprights) {
+		WorldItem item;
+		item.Tree = upright;
+		item.Level = Projection::IsoBandLevel(40, 40, false, false);
+		const Vec2i &p = upright.Tile;
+		item.Placed = {{p.x, p.y, p.x + 1, p.y + 1}, upright.Pos.x, upright.Pos.y,
+		               upright.Pos.x + upright.Size.x, upright.Pos.y + upright.Size.y};
+		item.Number = (static_cast<long long>(p.x + p.y + 2) << 32) + p.x;
+		items.push_back(item);
+	}
+	Projection::SortByRelation(items,
+	                           [](const WorldItem &i) { return i.Level; },
+	                           [](const WorldItem &i) { return i.Number; },
+	                           [](const WorldItem &i) { return i.Placed; },
+	                           [](const Projection::Placed &a, const Projection::Placed &b) { return Projection::PlacedOrder(a, b); });
+	return items;
+}
+
+static void DrawWorldItem(const CViewport &vp, const WorldItem &item)
+{
+	if (item.Unit != nullptr) {
+		item.Unit->Draw(vp);
+		return;
+	}
+	const Upright::Item &upright = item.Tree;
+	upright.Graphic->DrawFrameClip(0, upright.Pos.x, upright.Pos.y);
+	// O3: an upright hides units behind it; it is never a picked or outlined thing
+	DrawList::Item drawn;
+	drawn.Graphic = upright.Graphic;
+	drawn.Pos = upright.Pos;
+	drawn.Size = upright.Size;
+	drawn.Occluder = true;
+	DrawList::Add(drawn);
+}
+
 /**
 **  Draw a map viewport.
 */
@@ -545,7 +623,7 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 	DrawList::Clear();
 	{
 		// Now we need to sort units, missiles, particles by draw level and draw them
-		const std::vector<CUnit *> unittable = FindAndSortUnits(*this);
+		std::vector<WorldItem> unittable = WorldItems(*this, FindAndSortUnits(*this));
 		const std::vector<Missile *> missiletable = FindAndSortMissiles(*this);
 		const std::vector<CParticle *> particletable = ParticleManager.prepareToDraw(*this);
 
@@ -572,16 +650,16 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 					++k;
 				}
 			} else if (j == nmissiles) {
-				if (UnitDrawLevelForView(*unittable[i]) < particletable[k]->getDrawLevel()) {
-					unittable[i]->Draw(*this);
+				if (unittable[i].Level < particletable[k]->getDrawLevel()) {
+					DrawWorldItem(*this, unittable[i]);
 					++i;
 				} else {
 					particletable[k]->draw();
 					++k;
 				}
 			} else if (k == nparticles) {
-				if (UnitDrawLevelForView(*unittable[i]) < missiletable[j]->Type->DrawLevel) {
-					unittable[i]->Draw(*this);
+				if (unittable[i].Level < missiletable[j]->Type->DrawLevel) {
+					DrawWorldItem(*this, unittable[i]);
 					++i;
 				} else {
 					missiletable[j]->DrawMissile(*this);
@@ -591,9 +669,9 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 					++j;
 				}
 			} else {
-				if (UnitDrawLevelForView(*unittable[i]) <= missiletable[j]->Type->DrawLevel) {
-					if (UnitDrawLevelForView(*unittable[i]) < particletable[k]->getDrawLevel()) {
-						unittable[i]->Draw(*this);
+				if (unittable[i].Level <= missiletable[j]->Type->DrawLevel) {
+					if (unittable[i].Level < particletable[k]->getDrawLevel()) {
+						DrawWorldItem(*this, unittable[i]);
 						++i;
 					} else {
 						particletable[k]->draw();
@@ -614,7 +692,7 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 			}
 		}
 		for (; i < nunits; ++i) {
-			unittable[i]->Draw(*this);
+			DrawWorldItem(*this, unittable[i]);
 		}
 		for (; j < nmissiles; ++j) {
 			missiletable[j]->DrawMissile(*this);

@@ -37,7 +37,20 @@ struct Variant {
 	PixelPos Offset;   ///< sprite offset at the current scale
 };
 
+/// R8: a picture of a terrain kind ("forest", "rock"), standing on a tile.
+struct Terrain {
+	const CGraphic *Sprite = nullptr;
+	PixelSize Size;   ///< at the current scale
+	PixelPos Offset;  ///< from the screen centre of the tile to the picture's top left, at the current scale
+};
+
 void SetDirectory(const std::string &directory);
+/// Declare the pictures of a terrain kind: <kind>-1.png to <kind>-<variants>.png beside the tileset's image, sizes in 1x pixels.
+void DefineTerrain(const std::string &kind, int variants, const PixelSize &size1x, const PixelPos &offset1x);
+/// The picture for a tile, loaded on first use; nullptr (and one fallback line) if the overlay has none.
+const Terrain *FindTerrain(const std::string &kind, const Vec2i &tile);
+/// The largest terrain picture declared, at the current scale; (0, 0) if none.
+PixelSize LargestTerrain();
 /// Declare a replacement's 1x frame size and offset. Without a declaration the Classic frame size and offset are used.
 void Define(const std::string &classicPath, const PixelSize &size1x, const PixelPos &offset1x);
 bool IsActive();

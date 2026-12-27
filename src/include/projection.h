@@ -202,6 +202,29 @@ void SortIsoByFootprint(std::vector<T> &items, LevelFn level, NumberFn number, F
 	SortByRelation(items, level, number, foot, [](const Footprint &a, const Footprint &b) { return FootprintOrder(a, b); });
 }
 
+/// R8: a footprint with the screen rectangle of what is drawn there, end-exclusive.
+struct Placed {
+	Footprint foot;
+	int left, top, right, bottom;
+};
+
+/// R8 (D6): FootprintOrder for pictures that touch on screen; 0 for those that do not, whose order cannot be seen.
+/// This also keeps the sort small in a forest, where almost no pair overlaps.
+inline int PlacedOrder(const Placed &a, const Placed &b)
+{
+	if (a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top) {
+		return 0;
+	}
+	return FootprintOrder(a.foot, b.foot);
+}
+
+/// R8 (D11): which of count pictures a tile uses. From the position only: no random numbers, nothing saved.
+inline int TileVariant(int x, int y, int count)
+{
+	const unsigned int h = static_cast<unsigned int>(x) * 73856093u ^ static_cast<unsigned int>(y) * 19349663u;
+	return count > 1 ? static_cast<int>((h >> 4) % static_cast<unsigned int>(count)) : 0;
+}
+
 /// Map pixels per tile edge. Must equal the engine's PixelTileSize (checked by the tests).
 inline constexpr int TilePixels = 32;
 

@@ -19,13 +19,17 @@
 #include "iso_overlay.h"
 
 #include "filesystem.h"
+#include "map.h"
+#include "tileset.h"
 #include "projection.h"
 #include "video.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <map>
 #include <set>
 #include <unordered_map>
+#include <vector>
 
 namespace IsoOverlay
 {
@@ -41,6 +45,15 @@ fs::path Directory;
 std::map<std::string, Declaration> Declarations;
 std::unordered_map<const CGraphic *, Variant> Variants;
 std::set<const CGraphic *> Reported;
+
+struct TerrainDeclaration {
+	int Variants = 1;
+	PixelSize Size;
+	PixelPos Offset;
+};
+std::map<std::string, TerrainDeclaration> TerrainDeclarations;
+std::map<std::string, Terrain> Terrains; ///< by file path; Sprite is null for a missing file
+std::vector<std::shared_ptr<CPlayerColorGraphic>> TerrainGraphics;
 
 std::string Normalized(const std::string &path)
 {
@@ -61,6 +74,49 @@ int Scaled(int value1x)
 {
 	return value1x * Projection::DiamondHeight(Projection::CurrentWorldScale) / 32;
 }
+}
+
+void DefineTerrain(const std::string &kind, int variants, const PixelSize &size1x, const PixelPos &offset1x)
+{
+	TerrainDeclarations[kind] = TerrainDeclaration{variants, size1x, offset1x};
+}
+
+const Terrain *FindTerrain(const std::string &kind, const Vec2i &tile)
+{
+	const auto declared = TerrainDeclarations.find(kind);
+	if (!IsActive() || declared == TerrainDeclarations.end()) {
+		return nullptr;
+	}
+	const int variant = Projection::TileVariant(tile.x, tile.y, declared->second.Variants);
+	const std::string name = (fs::path(Map.Tileset.ImageFile).parent_path()
+	                          / (kind + "-" + std::to_string(variant + 1) + ".png")).generic_string();
+	auto found = Terrains.find(name);
+	if (found == Terrains.end()) {
+		Terrain terrain;
+		const fs::path file = Directory / "iso" / ScaleFolder(Projection::CurrentWorldScale) / fs::path(name).relative_path();
+		if (fs::exists(file)) {
+			terrain.Size = PixelSize(Scaled(declared->second.Size.x), Scaled(declared->second.Size.y));
+			terrain.Offset = PixelPos(Scaled(declared->second.Offset.x), Scaled(declared->second.Offset.y));
+			auto graphic = CPlayerColorGraphic::New(file.generic_string(), terrain.Size.x, terrain.Size.y);
+			graphic->Load();
+			terrain.Sprite = graphic.get();
+			TerrainGraphics.push_back(graphic);
+		} else {
+			printf("iso-fallback: %s\n", name.c_str());
+		}
+		found = Terrains.emplace(name, terrain).first;
+	}
+	return found->second.Sprite ? &found->second : nullptr;
+}
+
+PixelSize LargestTerrain()
+{
+	PixelSize largest(0, 0);
+	for (const auto &[kind, declared] : TerrainDeclarations) {
+		largest.x = std::max(largest.x, Scaled(declared.Size.x));
+		largest.y = std::max(largest.y, Scaled(declared.Size.y));
+	}
+	return largest;
 }
 
 void SetDirectory(const std::string &directory)
@@ -137,6 +193,8 @@ void Clear()
 {
 	Variants.clear();
 	Reported.clear();
+	Terrains.clear();
+	TerrainGraphics.clear();
 }
 
 }
