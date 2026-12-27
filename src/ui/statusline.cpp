@@ -72,16 +72,17 @@ void CStatusLine::Set(const std::string &status)
 	}
 }
 
-void CStatusLine::Announce(const std::string &message)
+void CStatusLine::Announce(const std::string &message, unsigned seconds)
 {
 	this->Message = message;
 	this->MessageStart = GameCycle;
+	this->MessageSeconds = seconds;
 }
 
 const std::string &CStatusLine::Announcement()
 {
 	// gone after 4 seconds, and at once when the cycle counter goes back (a new or a loaded game)
-	if (GameCycle < this->MessageStart || GameCycle - this->MessageStart >= 4 * CYCLES_PER_SECOND) {
+	if (GameCycle < this->MessageStart || GameCycle - this->MessageStart >= this->MessageSeconds * CYCLES_PER_SECOND) {
 		this->Message.clear();
 	}
 	return this->Message;

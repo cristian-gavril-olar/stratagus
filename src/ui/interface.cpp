@@ -35,6 +35,10 @@
 
 #include "stratagus.h"
 
+#include <cmath>
+#include <cstdio>
+#include <iterator>
+
 #include "interface.h"
 
 #include "ai.h"
@@ -382,16 +386,76 @@ void UiToggleBigMap()
 }
 
 /**
-**  Increase game speed.
+**  UI.S (Opus): the game speed steps, as multiples of CYCLES_PER_SECOND. The keys go to the next step above or below
+**  the current speed, so an odd speed set in the options menu also works.
 */
-static void UiIncreaseGameSpeed()
+static const double GameSpeedSteps[] = {0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0};
+
+static std::string GameSpeedText()
+{
+	double ratio = double(CyclesPerSecond) / CYCLES_PER_SECOND;
+	for (const double step : GameSpeedSteps) {      // a step's own value, as the keys set it (0.75 at 23 cycles)
+		if (std::lround(step * CYCLES_PER_SECOND) == CyclesPerSecond) {
+			ratio = step;
+			break;
+		}
+	}
+	char buffer[32];
+	std::snprintf(buffer, sizeof(buffer), "%.2f", ratio);
+	std::string text = buffer;                       // 1.00, 1.50, 0.77
+	while (text.back() == '0') {
+		text.pop_back();
+	}
+	if (text.back() == '.') {
+		text.pop_back();
+	}
+	return "Game speed: " + text + "x";
+}
+
+/**
+**  UI.S: one step up (up true) or down, in cycles, then the status line shows the new speed for two seconds.
+*/
+static void UiChangeGameSpeed(bool up)
 {
 	if (FastForwardCycle >= GameCycle) {
 		return;
 	}
-	CyclesPerSecond++;
+	const int current = CyclesPerSecond;
+	bool found = false;
+	int next = current;
+	if (up) {
+		for (const double step : GameSpeedSteps) {
+			const int cycles = int(std::lround(step * CYCLES_PER_SECOND));
+			if (cycles > current) {
+				next = cycles;
+				found = true;
+				break;
+			}
+		}
+	} else {
+		for (int i = int(std::size(GameSpeedSteps)) - 1; i >= 0; --i) {
+			const int cycles = int(std::lround(GameSpeedSteps[i] * CYCLES_PER_SECOND));
+			if (cycles < current) {
+				next = cycles;
+				found = true;
+				break;
+			}
+		}
+	}
+	if (!found) {
+		return;
+	}
+	CyclesPerSecond = next;
 	SetVideoSync();
-	UI.StatusLine.Set(_("Faster"));
+	UI.StatusLine.Announce(GameSpeedText(), 2);
+}
+
+/**
+**  Increase game speed.
+*/
+static void UiIncreaseGameSpeed()
+{
+	UiChangeGameSpeed(true);
 }
 
 /**
@@ -399,14 +463,7 @@ static void UiIncreaseGameSpeed()
 */
 static void UiDecreaseGameSpeed()
 {
-	if (FastForwardCycle >= GameCycle) {
-		return;
-	}
-	if (CyclesPerSecond > 1) {
-		--CyclesPerSecond;
-	}
-	SetVideoSync();
-	UI.StatusLine.Set(_("Slower"));
+	UiChangeGameSpeed(false);
 }
 
 /**
@@ -419,7 +476,7 @@ static void UiSetDefaultGameSpeed()
 	}
 	CyclesPerSecond = CYCLES_PER_SECOND;
 	SetVideoSync();
-	UI.StatusLine.Set(_("Set default game speed"));
+	UI.StatusLine.Announce(GameSpeedText(), 2);
 }
 
 /**

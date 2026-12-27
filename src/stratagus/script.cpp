@@ -376,6 +376,18 @@ static int CclScaledIconStatsForTest(lua_State *l)
 }
 
 // R10 test hook only (read-only): the pointer position the game has, for checking that input arrives.
+// UI.S test hook only: a key as the keyboard sends it (the plus or minus key), then the speed text on the status line.
+static int CclSpeedKeyForTest(lua_State *l)
+{
+	const unsigned key = static_cast<unsigned>(LuaToNumber(l, 1));
+	if (key != 0) {
+		HandleKeyDown(key, key);   // the keyboard's own path: the speed keys are in CommandKey
+	}
+	lua_pushstring(l, UI.StatusLine.Announcement().c_str());
+	lua_pushinteger(l, CyclesPerSecond);
+	return 2;
+}
+
 // H2.7 test hook only (read-only): which pointer picture is set, by name: "chop", "mine", "glass", "point", "other".
 static int CclGameCursorForTest(lua_State *l)
 {
@@ -3189,6 +3201,7 @@ void ScriptRegister()
 	lua_register(Lua, "ScrollForTest", CclScrollForTest);
 	lua_register(Lua, "CursorForTest", CclCursorForTest);
 	lua_register(Lua, "GameCursorForTest", CclGameCursorForTest);
+	lua_register(Lua, "SpeedKeyForTest", CclSpeedKeyForTest);
 	lua_register(Lua, "HoverForTest", CclHoverForTest);
 	lua_register(Lua, "ClickForTest", CclClickForTest);
 	lua_register(Lua, "ScaledIconStatsForTest", CclScaledIconStatsForTest);
