@@ -162,7 +162,7 @@ bool IsActive()
 }
 
 void Load(const CGraphic *classic, const std::string &classicPath, const PixelSize &classicSize,
-          const PixelPos &classicOffset, bool flip)
+          const PixelPos &classicOffset, bool flip, bool teamColour)
 {
 	if (!IsActive() || classic == nullptr || Variants.count(classic) != 0) {
 		return;
@@ -192,7 +192,7 @@ void Load(const CGraphic *classic, const std::string &classicPath, const PixelSi
 	// D12/D13: a full-colour picture has no palette to carry the team colour, so it needs <name>_team.png
 	auto withMask = [&](const fs::path &picture, Variant made) {
 		made.Sprite = load(picture);
-		if (made.Sprite->getSurface()->format->BytesPerPixel != 1) {
+		if (teamColour && made.Sprite->getSurface()->format->BytesPerPixel != 1) {
 			const fs::path mask = picture.parent_path() / (picture.stem().generic_string() + "_team.png");
 			if (fs::exists(mask)) {
 				made.Mask = load(mask);
@@ -218,6 +218,11 @@ void Load(const CGraphic *classic, const std::string &classicPath, const PixelSi
 	variant.Damaged1 = extra("_damaged1");
 	variant.Damaged2 = extra("_damaged2");
 	Variants[classic] = variant;
+}
+
+void Remove(const CGraphic *classic)
+{
+	Variants.erase(classic);
 }
 
 const Variant *Find(const CGraphic *classic)

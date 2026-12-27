@@ -261,6 +261,13 @@ inline int IsoFacingFrame(int frame, int numDirections)
 	return facing <= 4 ? step + facing : -(step + 8 - facing) - 1;
 }
 
+/// D4 for missiles: as IsoFacingFrame, for the types whose sheets have the five columns N, NE, E, SE, S (NumDirections
+/// 8 or 9; frame -n-1 is column n mirrored). Other missiles are not turned.
+inline int IsoMissileFrame(int frame, int numDirections)
+{
+	return numDirections / 2 + 1 == 5 ? IsoFacingFrame(frame, 8) : frame;
+}
+
 /// Map pixels per tile edge. Must equal the engine's PixelTileSize (checked by the tests).
 inline constexpr int TilePixels = 32;
 

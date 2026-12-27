@@ -43,6 +43,7 @@
 #include "luacallback.h"
 #include "iso_overlay.h"
 #include "map.h"
+#include "projection.h"
 #include "player.h"
 #include "sound.h"
 #include "spells.h"
@@ -115,6 +116,29 @@ void MissileType::LoadMissileSprite()
 		Assert(this->G->NumFrames >= this->SpriteFrames);
 		this->G->NumFrames = this->SpriteFrames;
 		// FIXME: Don't use NumFrames as number of frames.
+	}
+	LoadIsoPicture();
+}
+
+/**
+**  The isometric replacement of the missile's picture, when the overlay has one with the same columns and rows of frames.
+*/
+void MissileType::LoadIsoPicture()
+{
+	if (!this->G || IsoOverlay::Find(this->G.get()) != nullptr) {
+		return;
+	}
+	IsoOverlay::Load(this->G.get(), this->File, this->size, PixelPos(0, 0), this->Flip, false);
+	const IsoOverlay::Variant *variant = IsoOverlay::Find(this->G.get());
+	if (variant == nullptr) {
+		return;
+	}
+	const PixelSize have(variant->Sprite->GetGraphicWidth() / variant->Size.x, variant->Sprite->GetGraphicHeight() / variant->Size.y);
+	const PixelSize want(this->G->GetGraphicWidth() / this->size.x, this->G->GetGraphicHeight() / this->size.y);
+	if (have != want) {
+		ErrorPrint("iso-missile-layout: %s: the picture has %dx%d frames and the missile %dx%d: the original is drawn\n",
+		           this->File.c_str(), have.x, have.y, want.x, want.y);
+		IsoOverlay::Remove(this->G.get());
 	}
 }
 
@@ -461,7 +485,7 @@ static bool MissileVisibleInViewport(const CViewport &vp, const Missile &missile
 **  @param frame  Animation frame
 **  @param pos    Screen pixel position
 */
-void MissileType::DrawMissileType(int frame, const PixelPos &pos) const
+void MissileType::DrawMissileType(int frame, const PixelPos &pos, CGraphic *picture) const
 {
 #ifdef DYNAMIC_LOAD
 	if (!this->G->IsLoaded(this->Flip)) {
@@ -469,18 +493,20 @@ void MissileType::DrawMissileType(int frame, const PixelPos &pos) const
 	}
 #endif
 
+	CGraphic &sheet = picture != nullptr ? *picture : *this->G;
+
 	if (this->Flip) {
 		if (frame < 0) {
 			if (this->Transparency > 0) {
-				this->G->DrawFrameClipTransX(-frame - 1, pos.x, pos.y, int(256 - 2.56 * Transparency));
+				sheet.DrawFrameClipTransX(-frame - 1, pos.x, pos.y, int(256 - 2.56 * Transparency));
 			} else {
-				this->G->DrawFrameClipX(-frame - 1, pos.x, pos.y);
+				sheet.DrawFrameClipX(-frame - 1, pos.x, pos.y);
 			}
 		} else {
 			if (this->Transparency > 0) {
-				this->G->DrawFrameClipTrans(frame, pos.x, pos.y, int(256 - 2.56 * Transparency));
+				sheet.DrawFrameClipTrans(frame, pos.x, pos.y, int(256 - 2.56 * Transparency));
 			} else {
-				this->G->DrawFrameClip(frame, pos.x, pos.y);
+				sheet.DrawFrameClip(frame, pos.x, pos.y);
 			}
 		}
 	} else {
@@ -492,9 +518,9 @@ void MissileType::DrawMissileType(int frame, const PixelPos &pos) const
 			frame = (frame / row) * this->NumDirections + frame % row;
 		}
 		if (this->Transparency > 0) {
-			this->G->DrawFrameClipTrans(frame, pos.x, pos.y, int(256 - 2.56 * Transparency));
+			sheet.DrawFrameClipTrans(frame, pos.x, pos.y, int(256 - 2.56 * Transparency));
 		} else {
-			this->G->DrawFrameClip(frame, pos.x, pos.y);
+			sheet.DrawFrameClip(frame, pos.x, pos.y);
 		}
 	}
 }
@@ -522,8 +548,24 @@ void Missile::DrawMissile(const CViewport &vp) const
 			break;
 		default:
 			if (Type->G) {
-				IsoOverlay::NoteFallback(Type->G.get()); // missiles have no replacement yet (R13)
-				this->Type->DrawMissileType(this->SpriteFrame, screenPixelPos);
+				if (!Type->G->IsLoaded(Type->Flip)) { // no source unit: load before the replacement is looked up
+					((MissileType *)Type)->LoadMissileSprite();
+				}
+				if (Projection::CurrentViewMode != Projection::ViewMode::Iso) {
+					this->Type->DrawMissileType(this->SpriteFrame, screenPixelPos);
+					break;
+				}
+				// D4: only the drawing turns, so that the picture points along its flight on the screen
+				const int frame = Projection::IsoMissileFrame(this->SpriteFrame, this->Type->NumDirections);
+				if (const IsoOverlay::Variant *variant = IsoOverlay::Find(Type->G.get())) {
+					// centred on the screen point of the missile's centre
+					const PixelPos centre = vp.MapToScreenPixelPos(this->position + this->Type->size / 2);
+					this->Type->DrawMissileType(frame, centre - PixelDiff(variant->Size.x / 2, variant->Size.y / 2) + variant->Offset,
+					                            variant->Sprite.get());
+				} else {
+					IsoOverlay::NoteFallback(Type->G.get());
+					this->Type->DrawMissileType(frame, screenPixelPos);
+				}
 			}
 			break;
 	}
