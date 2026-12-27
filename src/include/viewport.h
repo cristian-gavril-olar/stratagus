@@ -139,6 +139,8 @@ public:
 	void FillTileDiamond(const Vec2i &tile, Uint32 colour, int alpha) const;
 
 private:
+	/// R9.1 (Iso): repeat the allowed standing pictures on never-explored ground, after the fog.
+	void DrawStandingOverUnexplored() const;
 	/// Set the current map view to x,y(upper,left corner)
 	void Set(const PixelPos &mapPixelPos);
 	/// Draw the map grid for debug purposes

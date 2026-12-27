@@ -356,6 +356,15 @@ static int CclDrawListForTest(lua_State *l)
 	return 1;
 }
 
+// R9.1 test hook only: switch the pass over never-explored ground on or off, to compare pictures.
+static int CclSetEdgePassForTest(lua_State *l)
+{
+	LuaCheckArgs(l, 1);
+	extern bool EdgePass;
+	EdgePass = LuaToBoolean(l, 1);
+	return 0;
+}
+
 // R8 test hook only: remove a forest tile the way a finished harvest does.
 static int CclClearWoodTileForTest(lua_State *l)
 {
@@ -2963,6 +2972,7 @@ void ScriptRegister()
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
 	lua_register(Lua, "ScrollForTest", CclScrollForTest);
 	lua_register(Lua, "CursorForTest", CclCursorForTest);
+	lua_register(Lua, "SetEdgePassForTest", CclSetEdgePassForTest);
 	lua_register(Lua, "HitWallForTest", CclHitWallForTest);
 	lua_register(Lua, "ClearWoodTileForTest", CclClearWoodTileForTest);
 	lua_register(Lua, "DrawListForTest", CclDrawListForTest);

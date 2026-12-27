@@ -18,6 +18,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <vector>
 
 #include "vec2i.h"
@@ -39,6 +40,8 @@ struct Item {
 	bool Occluder = false;  ///< D15: hides units behind it (buildings, later canopies, rocks and walls)
 	bool Outlined = false;  ///< D14: a mobile unit the player can see now
 	int PlayerColor = 0;
+	Vec2i Tile{-1, -1};           ///< R9.1: the map tile of an upright (no unit)
+	std::function<void()> Redraw; ///< R9.1: repeats exactly the drawing calls of this picture
 };
 
 /// A small bitmap, row major.

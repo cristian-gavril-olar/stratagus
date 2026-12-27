@@ -609,14 +609,117 @@ static void DrawWorldItem(const CViewport &vp, const WorldItem &item)
 		return;
 	}
 	const Upright::Item &upright = item.Tree;
-	upright.Graphic->DrawFrameClip(0, upright.Pos.x, upright.Pos.y);
+	const auto paint = [graphic = upright.Graphic, pos = upright.Pos]() { graphic->DrawFrameClip(0, pos.x, pos.y); };
+	paint();
 	// O3: an upright hides units behind it; it is never a picked or outlined thing
 	DrawList::Item drawn;
 	drawn.Graphic = upright.Graphic;
 	drawn.Pos = upright.Pos;
 	drawn.Size = upright.Size;
 	drawn.Occluder = true;
+	drawn.Tile = upright.Tile;
+	drawn.Redraw = paint;
 	DrawList::Add(drawn);
+}
+
+bool EdgePass = true; ///< R9.1; a test hook switches it off to compare
+
+/// R9.1: may this picture be repeated over never-explored ground? dim: none of its own tiles is visible now.
+static bool MayStandOverUnexplored(const DrawList::Item &item, bool &dim)
+{
+	auto vision = [](const Vec2i &tile) {
+		return Map.Info.IsPointOnMap(tile) ? FogOfWar->GetVisibilityForTile(tile) : 0;
+	};
+	const int known = CFogOfWar::VisionType::cExplored | CFogOfWar::VisionType::cVisible;
+	dim = false;
+	if (item.Unit == nullptr) {
+		dim = !(vision(item.Tile) & CFogOfWar::VisionType::cVisible);
+		return (vision(item.Tile) & known) != 0;
+	}
+	const CUnit &unit = *item.Unit;
+	if (!unit.Type->Building) {
+		return (unit.Player == ThisPlayer || ThisPlayer->IsTeamed(unit) || unit.IsVisibleOnMap(*ThisPlayer))
+		       && !HiddenByIsoFog(unit);
+	}
+	const bool live = unit.IsVisible(*ThisPlayer) || unit.Seen.Type == nullptr;
+	const CUnitType &type = live ? *unit.Type : *unit.Seen.Type;
+	const Vec2i at = live ? unit.tilePos : unit.Seen.tilePos;
+	bool explored = false;
+	dim = true;
+	for (int y = at.y; y < at.y + type.TileHeight; ++y) {
+		for (int x = at.x; x < at.x + type.TileWidth; ++x) {
+			explored = explored || (vision(Vec2i(x, y)) & known) != 0;
+			dim = dim && !(vision(Vec2i(x, y)) & CFogOfWar::VisionType::cVisible);
+		}
+	}
+	return explored;
+}
+
+/**
+**  R9.1: after the fog, repeat the allowed standing pictures, in the same order, on the pixels of never-explored tiles
+**  only. No shadows, missiles, particles or ground: those stay black.
+*/
+void CViewport::DrawStandingOverUnexplored() const
+{
+	if (ReplayRevealMap) {
+		return;
+	}
+	auto tileAt = [this](int x, int y) {
+		const PixelPos m = this->ScreenToMapPixelPos(PixelPos(x, y));
+		return Vec2i(m.x >= 0 ? m.x / PixelTileSize.x : -1, m.y >= 0 ? m.y / PixelTileSize.y : -1);
+	};
+	auto unexplored = [](const Vec2i &tile) {
+		return Map.Info.IsPointOnMap(tile)
+		       && !(FogOfWar->GetVisibilityForTile(tile) & (CFogOfWar::VisionType::cExplored | CFogOfWar::VisionType::cVisible));
+	};
+	PushClipping();
+	for (const DrawList::Item &item : DrawList::Items()) {
+		const int left = std::max<int>(item.Pos.x, this->TopLeftPos.x);
+		const int top = std::max<int>(item.Pos.y, this->TopLeftPos.y);
+		const int right = std::min<int>(item.Pos.x + item.Size.x, this->BottomRightPos.x + 1);
+		const int bottom = std::min<int>(item.Pos.y + item.Size.y, this->BottomRightPos.y + 1);
+		if (left >= right || top >= bottom) {
+			continue;
+		}
+		// quick reject: the tiles under the box are within the range of the tiles under its corners
+		Vec2i low(1 << 14, 1 << 14), high(-1, -1);
+		for (const Vec2i &t : {tileAt(left, top), tileAt(right - 1, top), tileAt(left, bottom - 1), tileAt(right - 1, bottom - 1)}) {
+			low = Vec2i(std::min(low.x, t.x), std::min(low.y, t.y));
+			high = Vec2i(std::max(high.x, t.x), std::max(high.y, t.y));
+		}
+		bool any = false;
+		for (int ty = low.y; ty <= high.y && !any; ++ty) {
+			for (int tx = low.x; tx <= high.x && !any; ++tx) {
+				any = unexplored(Vec2i(tx, ty));
+			}
+		}
+		bool dim = false;
+		if (!any || !MayStandOverUnexplored(item, dim)) {
+			continue;
+		}
+		for (int y = top; y < bottom; ++y) {
+			for (int x = left; x < right; ++x) {
+				if (!unexplored(tileAt(x, y))) {
+					continue;
+				}
+				int end = x + 1;
+				while (end < right && unexplored(tileAt(end, y))) {
+					++end;
+				}
+				::SetClipping(x, y, end - 1, y);
+				item.Redraw();
+				if (dim) { // remembered: as dark as explored ground
+					for (int i = x; i < end; ++i) {
+						if (item.Graphic->IsOpaque(item.Frame, item.Mirrored, i - item.Pos.x, y - item.Pos.y)) {
+							Video.FillTransRectangleClip(ColorBlack, i, y, 1, 1, 110);
+						}
+					}
+				}
+				x = end;
+			}
+		}
+	}
+	PopClipping();
 }
 
 /**
@@ -724,6 +827,11 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 
 	/// Draw Fog of War
 	this->DrawMapFogOfWar();
+
+	// R9.1: standing things the player may know stay whole over never-explored ground
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso && EdgePass) {
+		this->DrawStandingOverUnexplored();
+	}
 
 	// D17: outlines of hidden units, after the world and fog
 	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {

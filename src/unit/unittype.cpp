@@ -839,6 +839,27 @@ void DrawUnitType(const CUnitType &type, CPlayerColorGraphic *sprite, int colorI
 
 	// D12: a full-colour replacement is drawn as it is, then its team mask through the team-colour path
 	auto draw = [&](int index, bool mirrored) {
+		auto paint = [=]() {
+			if (!fullColour) {
+				if (mirrored) {
+					sprite->DrawPlayerColorFrameClipX(colorIndex, index, pos.x, pos.y);
+				} else {
+					sprite->DrawPlayerColorFrameClip(colorIndex, index, pos.x, pos.y);
+				}
+				return;
+			}
+			if (mirrored) {
+				sprite->DrawFrameClipX(index, pos.x, pos.y);
+				if (mask) {
+					mask->DrawPlayerColorFrameClipX(colorIndex, index, pos.x, pos.y);
+				}
+			} else {
+				sprite->DrawFrameClip(index, pos.x, pos.y);
+				if (mask) {
+					mask->DrawPlayerColorFrameClip(colorIndex, index, pos.x, pos.y);
+				}
+			}
+		};
 		// O1: record what the isometric view draws, for outlines and picking
 		const CUnit *unit = DrawList::CurrentUnit();
 		if (Projection::CurrentViewMode == Projection::ViewMode::Iso && unit != nullptr) {
@@ -853,27 +874,10 @@ void DrawUnitType(const CUnitType &type, CPlayerColorGraphic *sprite, int colorI
 			item.Outlined = !type.Building && unit->CurrentAction() != UnitAction::Die && unit->IsVisibleOnMap(*ThisPlayer)
 			                && !HiddenByIsoFog(*unit);
 			item.PlayerColor = colorIndex;
+			item.Redraw = paint;
 			DrawList::Add(item);
 		}
-		if (!fullColour) {
-			if (mirrored) {
-				sprite->DrawPlayerColorFrameClipX(colorIndex, index, pos.x, pos.y);
-			} else {
-				sprite->DrawPlayerColorFrameClip(colorIndex, index, pos.x, pos.y);
-			}
-			return;
-		}
-		if (mirrored) {
-			sprite->DrawFrameClipX(index, pos.x, pos.y);
-			if (mask) {
-				mask->DrawPlayerColorFrameClipX(colorIndex, index, pos.x, pos.y);
-			}
-		} else {
-			sprite->DrawFrameClip(index, pos.x, pos.y);
-			if (mask) {
-				mask->DrawPlayerColorFrameClip(colorIndex, index, pos.x, pos.y);
-			}
-		}
+		paint();
 	};
 
 	if (type.Flip) {
