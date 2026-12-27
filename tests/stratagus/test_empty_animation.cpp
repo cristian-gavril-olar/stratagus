@@ -20,34 +20,53 @@
 #include "stratagus.h"
 
 #include "animation.h"
+#include "animation/animation_wait.h"
 #include "unit.h"
 #include "unittype.h"
 
-TEST_CASE("animation: an empty one makes the unit stand still and never crashes")
+namespace
+{
+struct UnitWithoutSteps
 {
 	CAnimations animations;
 	CUnitType type;
-	type.Ident = "unit-test-no-steps";
-	type.Animations = &animations;
-
 	CUnit unit;
-	unit.Type = &type;
 
-	// a new unit has no current animation yet: this read a null pointer
-	CHECK(UnitShowAnimationScaled(unit, &animations.Move, 8) == 0);
-	CHECK(unit.Anim.CurrAnim == nullptr);
-	CHECK(UnitShowAnimation(unit, &animations.Harvest[1]) == 0);
-
-	// whatever ran before, an unbreakable state is not left behind
-	unit.Anim.CurrAnim = &animations.Still;
-	unit.Anim.Unbreakable = true;
-	unit.Anim.Wait = 3;
-	for (int cycle = 0; cycle < 3; ++cycle) {
-		CHECK(UnitShowAnimationScaled(unit, &animations.Attack, 8) == 0);
+	UnitWithoutSteps()
+	{
+		type.Ident = "unit-test-no-steps";
+		type.Animations = &animations;
+		unit.Type = &type;
 	}
-	CHECK(unit.Anim.CurrAnim == nullptr);
-	CHECK_FALSE(unit.Anim.Unbreakable);
-	CHECK(unit.Anim.Wait == 0);
+	~UnitWithoutSteps() { type.Animations = nullptr; } // owned here, not by the type
+};
+} // namespace
 
-	type.Animations = nullptr; // owned by the test, not by the type
+TEST_CASE("animation: an empty one and no current one: the unit stands still and nothing crashes")
+{
+	UnitWithoutSteps s;
+
+	CHECK(UnitShowAnimationScaled(s.unit, &s.animations.Move, 8) == 0);
+	CHECK(UnitShowAnimation(s.unit, &s.animations.Harvest[1]) == 0);
+	CHECK(s.unit.Anim.CurrAnim == nullptr);
+}
+
+TEST_CASE("animation: an empty one leaves the current one running as before")
+{
+	UnitWithoutSteps s;
+	s.animations.Still.push_back(std::make_unique<CAnimation_Wait>());
+	s.animations.Still.push_back(std::make_unique<CAnimation_Wait>());
+	s.unit.Anim.CurrAnim = &s.animations.Still;
+	s.unit.Anim.Wait = 3;
+	s.unit.Anim.Unbreakable = false;
+
+	for (int left = 2; left > 0; --left) {
+		CHECK(UnitShowAnimationScaled(s.unit, &s.animations.Attack, 8) == 0);
+		CHECK(s.unit.Anim.CurrAnim == &s.animations.Still);
+		CHECK(s.unit.Anim.Wait == left);
+		CHECK(s.unit.Anim.Anim == 0);
+	}
+	CHECK(UnitShowAnimationScaled(s.unit, &s.animations.Attack, 8) == 0);
+	CHECK(s.unit.Anim.Wait == 0);
+	CHECK(s.unit.Anim.Anim == 1); // the wait ran out: on to the next step
 }

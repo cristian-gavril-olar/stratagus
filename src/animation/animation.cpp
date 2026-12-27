@@ -385,26 +385,24 @@ static void WarnEmptyAnimation(const CUnit &unit, const std::vector<std::unique_
 			}
 		}
 	}
-	ErrorPrint("Unit type '%s' has no steps in its '%s' animation; the unit stands still\n",
+	ErrorPrint("Unit type '%s' has no steps in its '%s' animation\n",
 	           unit.Type->Ident.c_str(),
 	           name.c_str());
 }
 
 int UnitShowAnimationScaled(CUnit &unit, const std::vector<std::unique_ptr<CAnimation>> *anim, int scale)
 {
-	// An animation without steps: stand still for this cycle. The previous animation is dropped, so that
-	// nothing reads an empty list and an unbreakable state cannot be left behind.
+	// An animation without steps changes nothing: the unit goes on with the one it has. A unit that has
+	// none yet stands still for this cycle, so that nothing reads an empty or missing list.
 	if (anim && anim->empty()) {
 		WarnEmptyAnimation(unit, anim);
-		unit.Anim.CurrAnim = nullptr;
-		unit.Anim.Anim = 0;
-		unit.Anim.Wait = 0;
-		unit.Anim.Unbreakable = false;
-		return 0;
+		if (unit.Anim.CurrAnim == nullptr) {
+			return 0;
+		}
 	}
 
 	// Changing animations
-	if (anim && unit.Anim.CurrAnim != anim) {
+	if (anim && !anim->empty() && unit.Anim.CurrAnim != anim) {
 		// Assert fails when transforming unit (upgrade-to).
 		Assert(!unit.Anim.Unbreakable || unit.Waiting);
 		unit.Anim.CurrAnim = anim;
