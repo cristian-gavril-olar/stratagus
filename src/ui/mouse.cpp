@@ -262,6 +262,7 @@ DoRightButton_Harvest_Pos(CUnit &unit, const Vec2i &pos, EFlushMode flush, int &
 			&& Map.Field(pos)->IsTerrainResourceOnMap(res)) {
 			if (unit.CurrentResource != res || unit.ResourcesHeld < type.ResInfo[res]->ResourceCapacity) {
 				SendCommandResourceLoc(unit, pos, flush);
+				MarkTargetTile(pos);
 				if (!acknowledged) {
 					PlayUnitSound(unit, EUnitVoice::Harvesting);
 					acknowledged = 1;
@@ -1490,6 +1491,19 @@ static int SendSpellCast(const Vec2i &tilePos)
 	return ret;
 }
 
+/// Where an order given at the pointer goes. With only gatherers selected, a pointer on a tree's picture means
+/// that tree, wherever its crown reaches (isometric view).
+static PixelPos OrderMapPos(const CViewport &vp)
+{
+	Vec2i tile;
+	if (UnitUnderCursor == nullptr && !Selected.empty()
+	    && ranges::all_of(Selected, [](const CUnit *unit) { return unit->Type->BoolFlag[HARVESTER_INDEX].value != 0; })
+	    && PickResourceUpright(vp, CursorScreenPos, tile)) {
+		return Map.TilePosToMapPixelPos_Center(tile);
+	}
+	return vp.ScreenToMapPixelPos(CursorScreenPos);
+}
+
 /**
 **  Send a command to selected units.
 **
@@ -1519,6 +1533,15 @@ static void SendCommand(const Vec2i &tilePos)
 			break;
 		case ButtonCmd::Harvest:
 			ret = SendResource(tilePos);
+			if (ret && UnitUnderCursor == nullptr) {
+				const CMapField &field = *Map.Field(tilePos);
+				for (int res = 1; res < MaxCosts; ++res) {
+					if (field.playerInfo.IsExplored(*ThisPlayer) && field.IsTerrainResourceOnMap(res)) {
+						MarkTargetTile(tilePos);
+						break;
+					}
+				}
+			}
 			break;
 		case ButtonCmd::Unload:
 			ret = SendUnload(tilePos);
@@ -1529,6 +1552,12 @@ static void SendCommand(const Vec2i &tilePos)
 		default:
 			ErrorPrint("Unsupported send action %d\n", static_cast<int>(CursorAction));
 			break;
+	}
+	// the same flash for a unit chosen with a command button
+	if (ret && UnitUnderCursor != nullptr && !UnitUnderCursor->Type->BoolFlag[DECORATION_INDEX].value
+	    && (CursorAction == ButtonCmd::Harvest || CursorAction == ButtonCmd::Repair || CursorAction == ButtonCmd::Attack
+	        || CursorAction == ButtonCmd::Move)) {
+		MarkTargetUnit(*UnitUnderCursor);
 	}
 	if (ret) {
 		// Acknowledge the command with first selected unit.
@@ -1629,12 +1658,14 @@ static void UISelectStateButtonDown(unsigned)
 
 		if ((MouseButtons & LeftButton) && UI.MouseViewport->IsInsideMapArea(CursorScreenPos)) {
 			const CViewport &vp = *UI.MouseViewport;
-			const PixelPos mapPixelPos = vp.ScreenToMapPixelPos(CursorScreenPos);
+			const PixelPos mapPixelPos = CursorAction == ButtonCmd::Harvest ? OrderMapPos(vp)
+			                           : vp.ScreenToMapPixelPos(CursorScreenPos);
 
-			if (!ClickMissile.empty()) {
+			NewTargetMark = false;
+			SendCommand(Map.MapPixelPosToTilePos(mapPixelPos));
+			if (!NewTargetMark && !ClickMissile.empty()) {
 				MakeLocalMissile(MissileTypeByIdent(ClickMissile), mapPixelPos, mapPixelPos);
 			}
-			SendCommand(Map.MapPixelPosToTilePos(mapPixelPos));
 		}
 		return;
 	}
@@ -1759,18 +1790,24 @@ static void UIHandleButtonDown_OnMap(unsigned button)
 			// FIXME: Johns: Perhaps we should use a pixel map coordinates
 			const Vec2i tilePos = UI.MouseViewport->ScreenToTilePos(CursorScreenPos);
 
-			if (UnitUnderCursor != nullptr && (unit = UnitOnMapTile(tilePos, std::nullopt))
-				&& !UnitUnderCursor->Type->BoolFlag[DECORATION_INDEX].value) {
+			const bool onUnit = UnitUnderCursor != nullptr && (unit = UnitOnMapTile(tilePos, std::nullopt))
+				&& !UnitUnderCursor->Type->BoolFlag[DECORATION_INDEX].value;
+			const PixelPos mapPixelPos = OrderMapPos(*UI.MouseViewport);
+			if (onUnit) {
 				unit->Blink = 4;                // if right click on building -- blink
-			} else { // if not not click on building -- green cross
-				if (!ClickMissile.empty()) {
-					const PixelPos mapPixelPos = UI.MouseViewport->ScreenToMapPixelPos(CursorScreenPos);
-
-					MakeLocalMissile(MissileTypeByIdent(ClickMissile), mapPixelPos, mapPixelPos);
-				}
 			}
-			const PixelPos mapPixelPos = UI.MouseViewport->ScreenToMapPixelPos(CursorScreenPos);
+			// the unit the order is for: the pointer may be on its picture above its own tiles
+			CUnit *const target = UnitUnderCursor != nullptr && !UnitUnderCursor->Type->BoolFlag[DECORATION_INDEX].value
+			                    ? UnitUnderCursor : nullptr;
+			NewTargetMark = false;
 			DoRightButton(mapPixelPos);
+			if (target != nullptr && !NewTargetMark && !Selected.empty() && Selected[0]->Player == ThisPlayer) {
+				MarkTargetUnit(*target);
+			}
+			// a green cross where the order has no target (in Classic: where the click is not on a unit, as before)
+			if (!onUnit && !NewTargetMark && !ClickMissile.empty()) {
+				MakeLocalMissile(MissileTypeByIdent(ClickMissile), mapPixelPos, mapPixelPos);
+			}
 		}
 	} else if (MouseButtons & LeftButton) { // enter select mode
 		CursorStartScreenPos = CursorScreenPos;
