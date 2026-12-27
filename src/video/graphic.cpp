@@ -769,6 +769,32 @@ CGraphic::~CGraphic()
 /**
 **  Flip graphic and store in graphic->SurfaceFlip
 */
+bool CGraphic::IsOpaque(unsigned frame, bool mirrored, int x, int y) const
+{
+	const std::vector<frame_pos_t> &map = mirrored ? frameFlip_map : frame_map;
+	const SDL_Surface *surface = mirrored ? SurfaceFlip : mSurface;
+	if (surface == nullptr || frame >= map.size() || x < 0 || y < 0 || x >= Width || y >= Height) {
+		return false;
+	}
+	const int sx = map[frame].x + x;
+	const int sy = map[frame].y + y;
+	const Uint8 *p = static_cast<const Uint8 *>(surface->pixels) + sy * surface->pitch + sx * surface->format->BytesPerPixel;
+	Uint32 pixel = 0;
+	switch (surface->format->BytesPerPixel) {
+		case 1: pixel = *p; break;
+		case 2: pixel = *reinterpret_cast<const Uint16 *>(p); break;
+		case 3: pixel = p[0] | (p[1] << 8) | (p[2] << 16); break;
+		default: pixel = *reinterpret_cast<const Uint32 *>(p); break;
+	}
+	Uint32 key;
+	if (SDL_GetColorKey(const_cast<SDL_Surface *>(surface), &key) == 0 && pixel == key) {
+		return false;
+	}
+	Uint8 r, g, b, a;
+	SDL_GetRGBA(pixel, surface->format, &r, &g, &b, &a);
+	return a > 127;
+}
+
 void CGraphic::Flip()
 {
 	if (SurfaceFlip) {

@@ -48,6 +48,7 @@
 #include "editor.h"
 #include "font.h"
 #include "interface.h"
+#include "draw_list.h"
 #include "iso_overlay.h"
 #include "map.h"
 #include "player.h"
@@ -926,6 +927,11 @@ PixelPos UnitScreenAnchor(const CViewport &vp, PixelPos topLeftMap, PixelSize fo
 
 void CUnit::Draw(const CViewport &vp) const
 {
+	DrawList::SetCurrentUnit(this);
+	struct ResetCurrentUnit {
+		~ResetCurrentUnit() { DrawList::SetCurrentUnit(nullptr); }
+	} reset;
+
 	int frame;
 	int state;
 	int constructed;

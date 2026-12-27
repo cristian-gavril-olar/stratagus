@@ -93,6 +93,8 @@ public:
 	void Set(const Vec2i &tilePos, const PixelDiff &offset);
 	/// Center map on point in viewport
 	void Center(const PixelPos &mapPixelPos);
+	/// Scroll by a movement on the screen (keys, edge scroll, mouse drag); Iso converts it to a map movement.
+	void ScrollByScreen(const PixelDiff &screenStep);
 
 	void SetClipping() const;
 

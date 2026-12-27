@@ -152,6 +152,8 @@ public:
 
 	void Load(bool grayscale = false);
 	void Flip();
+	/// Whether a pixel of a frame is drawn (for outlines and picking). Alpha above half, or not the transparent index.
+	bool IsOpaque(unsigned frame, bool mirrored, int x, int y) const;
 	/// Mirrored copies are made with blending off; pictures with an alpha channel need it on (isometric overlay).
 	void BlendMirrored()
 	{

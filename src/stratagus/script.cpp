@@ -38,6 +38,8 @@
 #include "animation/animation_setplayervar.h"
 #include "font.h"
 #include "game.h"
+#include "cursor.h"
+#include "draw_list.h"
 #include "iolib.h"
 #include "iso_overlay.h"
 #include "parameters.h"
@@ -328,6 +330,40 @@ static int CclViewportStateForTest(lua_State *l)
 	lua_pushinteger(l, v.Offset.x);
 	lua_pushinteger(l, v.Offset.y);
 	return 6;
+}
+
+// R10 test hook only (read-only): the pointer position the game has, for checking that input arrives.
+static int CclCursorForTest(lua_State *l)
+{
+	lua_pushinteger(l, CursorScreenPos.x);
+	lua_pushinteger(l, CursorScreenPos.y);
+	return 2;
+}
+
+// O1 test hook only (read-only): what the last isometric frame drew, in order: "ident:frame:x:y:w:h:occluder:outlined".
+static int CclDrawListForTest(lua_State *l)
+{
+	const auto &items = DrawList::Items();
+	lua_newtable(l);
+	for (size_t i = 0; i < items.size(); ++i) {
+		const DrawList::Item &item = items[i];
+		const std::string text = item.Unit->Type->Ident + ":" + std::to_string(item.Frame) + ":" + std::to_string(item.Pos.x)
+		                         + ":" + std::to_string(item.Pos.y) + ":" + std::to_string(item.Size.x) + ":" + std::to_string(item.Size.y)
+		                         + ":" + (item.Occluder ? "1" : "0") + ":" + (item.Outlined ? "1" : "0");
+		lua_pushstring(l, text.c_str());
+		lua_rawseti(l, -2, i + 1);
+	}
+	return 1;
+}
+
+// R5 test hook only: scroll the selected viewport by a screen movement, the same call keys and mouse scrolling use.
+static int CclScrollForTest(lua_State *l)
+{
+	const PixelDiff step(LuaToNumber(l, 1), LuaToNumber(l, 2));
+	if (UI.SelectedViewport != nullptr) {
+		UI.SelectedViewport->ScrollByScreen(step);
+	}
+	return 0;
 }
 
 static int CclTileScreenCenterForTest(lua_State *l)
@@ -2871,6 +2907,9 @@ void ScriptRegister()
 	lua_register(Lua, "Load", CclLoad);
 	lua_register(Lua, "SaveScreenshotPNG", CclSaveScreenshotPNG);
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
+	lua_register(Lua, "ScrollForTest", CclScrollForTest);
+	lua_register(Lua, "CursorForTest", CclCursorForTest);
+	lua_register(Lua, "DrawListForTest", CclDrawListForTest);
 	lua_register(Lua, "SetIsoOverlay", CclSetIsoOverlay);
 	lua_register(Lua, "DefineIsoImage", CclDefineIsoImage);
 	lua_register(Lua, "SetViewModeForTest", CclSetViewModeForTest);

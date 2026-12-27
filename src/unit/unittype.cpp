@@ -40,6 +40,9 @@
 #include "animation/animation_frame.h"
 #include "construct.h"
 #include "iolib.h"
+#include "actions.h"
+#include "draw_list.h"
+#include "unit.h"
 #include "iso_overlay.h"
 #include "projection.h"
 #include "luacallback.h"
@@ -836,6 +839,21 @@ void DrawUnitType(const CUnitType &type, CPlayerColorGraphic *sprite, int colorI
 
 	// D12: a full-colour replacement is drawn as it is, then its team mask through the team-colour path
 	auto draw = [&](int index, bool mirrored) {
+		// O1: record what the isometric view draws, for outlines and picking
+		const CUnit *unit = DrawList::CurrentUnit();
+		if (Projection::CurrentViewMode == Projection::ViewMode::Iso && unit != nullptr) {
+			DrawList::Item item;
+			item.Unit = unit;
+			item.Graphic = sprite;
+			item.Frame = index;
+			item.Mirrored = mirrored;
+			item.Pos = pos;
+			item.Size = size;
+			item.Occluder = type.Building;
+			item.Outlined = !type.Building && unit->CurrentAction() != UnitAction::Die && unit->IsVisibleOnMap(*ThisPlayer);
+			item.PlayerColor = colorIndex;
+			DrawList::Add(item);
+		}
 		if (!fullColour) {
 			if (mirrored) {
 				sprite->DrawPlayerColorFrameClipX(colorIndex, index, pos.x, pos.y);

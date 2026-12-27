@@ -333,6 +333,7 @@ set(video_SRCS
 	src/video/cursor.cpp
 	src/video/font.cpp
 	src/video/graphic.cpp
+	src/video/draw_list.cpp
 	src/video/iso_overlay.cpp
 	src/video/linedraw.cpp
 	src/video/animation.cpp
@@ -546,6 +547,7 @@ set(stratagus_tests_SRCS
 	tests/stratagus/test_luacallback.cpp
 	tests/stratagus/test_missile_fire.cpp
 	tests/stratagus/test_resource_cleanup.cpp
+	tests/stratagus/test_draw_list.cpp
 	tests/stratagus/test_projection.cpp
 	tests/stratagus/test_trigger.cpp
 	tests/stratagus/test_unitptr.cpp

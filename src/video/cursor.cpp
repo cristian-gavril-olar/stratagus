@@ -289,6 +289,9 @@ static void DrawBuildingCursor()
 		while (w--) {
 			const Vec2i posIt(mpos.x + w, mpos.y + h);
 			Uint32 color;
+			if (!Map.Info.IsPointOnMap(posIt)) {
+				continue;
+			}
 
 			if (ontop && (*ontop ||
 					  CanBuildOn(posIt, MapFogFilterFlags(*ThisPlayer, posIt,

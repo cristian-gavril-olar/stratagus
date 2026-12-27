@@ -44,7 +44,6 @@
 #include "missile.h"
 #include "network.h"
 #include "particle.h"
-#include "projection.h"
 #include "replay.h"
 #include "results.h"
 #include "sound.h"
@@ -150,11 +149,7 @@ void DoScrollArea(int state, bool fast, bool isKeyboard)
 	if (state & ScrollLeft) {
 		stepx = -stepx;
 	}
-	const Projection::MapPixel step = Projection::ScreenDeltaToMap(Projection::CurrentViewMode, Projection::CurrentWorldScale,
-	                                                               Projection::ScreenPixel{stepx, stepy});
-	const PixelDiff offset(step.x, step.y);
-
-	vp->Set(vp->MapPos, vp->Offset + offset);
+	vp->ScrollByScreen(PixelDiff(stepx, stepy));
 
 	// This recalulates some values
 	HandleMouseMove(CursorScreenPos);

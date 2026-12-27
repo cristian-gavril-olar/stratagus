@@ -35,6 +35,7 @@
 
 #include "font.h"
 #include "fow.h"
+#include "draw_list.h"
 #include "map.h"
 #include "projection.h"
 #include "missile.h"
@@ -268,6 +269,13 @@ void CViewport::Set(const Vec2i &tilePos, const PixelDiff &offset)
 	const PixelPos mapPixelPos = Map.TilePosToMapPixelPos_TopLeft(tilePos) + offset;
 
 	this->Set(mapPixelPos);
+}
+
+void CViewport::ScrollByScreen(const PixelDiff &screenStep)
+{
+	const Projection::MapPixel step = Projection::ScreenDeltaToMap(Projection::CurrentViewMode, Projection::CurrentWorldScale,
+	                                                               Projection::ScreenPixel{screenStep.x, screenStep.y});
+	this->Set(this->MapPos, this->Offset + PixelDiff(step.x, step.y));
 }
 
 /**
@@ -534,6 +542,7 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 
 	Missile *clickMissile = nullptr;
 	CurrentViewport = this;
+	DrawList::Clear();
 	{
 		// Now we need to sort units, missiles, particles by draw level and draw them
 		const std::vector<CUnit *> unittable = FindAndSortUnits(*this);
@@ -622,6 +631,11 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 	/// Draw Fog of War
 	this->DrawMapFogOfWar();
 
+	// D17: outlines of hidden units, after the world and fog
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		DrawList::DrawOutlines();
+	}
+
 	// If there was a click missile, draw it again here above the fog
 	if (clickMissile != nullptr) {
 		Vec2i pos = Map.MapPixelPosToTilePos(clickMissile->position);
@@ -651,7 +665,8 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 	//
 	if (CursorOn == ECursorOn::Map && Preference.ShowNameDelay && (ShowNameDelay < GameCycle) && (GameCycle < ShowNameTime)) {
 		const Vec2i tilePos = this->ScreenToTilePos(CursorScreenPos);
-		const bool isMapFieldVisible = Map.Field(tilePos)->playerInfo.IsTeamVisible(*ThisPlayer);
+		const bool isMapFieldVisible = Map.Info.IsPointOnMap(tilePos)
+		                               && Map.Field(tilePos)->playerInfo.IsTeamVisible(*ThisPlayer);
 
 		if (UI.MouseViewport->IsInsideMapArea(CursorScreenPos) && UnitUnderCursor
 			&& ((isMapFieldVisible && !UnitUnderCursor->Type->BoolFlag[ISNOTSELECTABLE_INDEX].value) || ReplayRevealMap)) {

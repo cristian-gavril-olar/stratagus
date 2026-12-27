@@ -48,6 +48,7 @@
 #include "minimap.h"
 #include "missile.h"
 #include "network.h"
+#include "draw_list.h"
 #include "player.h"
 #include "projection.h"
 #include "sound.h"
@@ -972,6 +973,22 @@ void RestrictCursorToMinimap()
 	CursorOn = ECursorOn::Minimap;
 }
 
+/// R10: the unit under a screen point. Isometric: the frontmost picture drawn there (an outline first), with the
+/// Classic box as a fallback for clicks beside a picture. Classic: the box test on the map position.
+static CUnit *UnitUnderPoint(const PixelPos &screenPos, const PixelPos &mapPos)
+{
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		const auto skip = [](const CUnit &unit) {
+			return (!ReplayRevealMap && !unit.IsVisibleAsGoal(*ThisPlayer))
+			       || unit.Type->BoolFlag[ISNOTSELECTABLE_INDEX].value || IsOnlySelected(unit);
+		};
+		if (const CUnit *unit = DrawList::PickAt(screenPos, skip)) {
+			return const_cast<CUnit *>(unit);
+		}
+	}
+	return UnitOnScreen(mapPos.x, mapPos.y);
+}
+
 /**
 **  Use the mouse to scroll the map
 **
@@ -982,10 +999,7 @@ static void MouseScrollMap(const PixelPos &pos)
 	const int speed = (KeyModifiers & ModifierControl) ? UI.MouseScrollSpeedControl : UI.MouseScrollSpeedDefault;
 	const PixelDiff diff(pos - CursorStartScreenPos);
 
-	const PixelDiff screenStep(speed * diff);
-	const Projection::MapPixel step = Projection::ScreenDeltaToMap(Projection::CurrentViewMode, Projection::CurrentWorldScale,
-	                                                               Projection::ScreenPixel{screenStep.x, screenStep.y});
-	UI.MouseViewport->Set(UI.MouseViewport->MapPos, UI.MouseViewport->Offset + PixelDiff(step.x, step.y));
+	UI.MouseViewport->ScrollByScreen(speed * diff);
 	UI.MouseWarpPos = CursorStartScreenPos;
 }
 
@@ -1112,7 +1126,7 @@ void UIHandleMouseMove(const PixelPos &cursorPos)
 
 		if (show) {
 			const PixelPos mapPixelPos = vp.ScreenToMapPixelPos(cursorPos);
-			UnitUnderCursor = UnitOnScreen(mapPixelPos.x, mapPixelPos.y);
+			UnitUnderCursor = UnitUnderPoint(cursorPos, mapPixelPos);
 		}
 	} else if (CursorOn == ECursorOn::Minimap) {
 		const Vec2i tilePos = UI.Minimap.ScreenToTilePos(cursorPos);
@@ -1612,7 +1626,7 @@ static void UISelectStateButtonDown(unsigned)
 		CurrentButtonLevel = 0;
 		UI.ButtonPanel.Update();
 
-		if (MouseButtons & LeftButton) {
+		if ((MouseButtons & LeftButton) && UI.MouseViewport->IsInsideMapArea(CursorScreenPos)) {
 			const CViewport &vp = *UI.MouseViewport;
 			const PixelPos mapPixelPos = vp.ScreenToMapPixelPos(CursorScreenPos);
 
@@ -2127,10 +2141,12 @@ void UIHandleButtonUp(unsigned button)
 			// FIXME: johns: only complete invisibile units
 			const Vec2i cursorTilePos = UI.MouseViewport->ScreenToTilePos(CursorScreenPos);
 			CUnit *unit = nullptr;
-			if (ReplayRevealMap || Map.Field(cursorTilePos)->playerInfo.IsTeamVisible(*ThisPlayer)) {
+			// the isometric view shows area outside the map; there is no field there
+			if (Map.Info.IsPointOnMap(cursorTilePos)
+				&& (ReplayRevealMap || Map.Field(cursorTilePos)->playerInfo.IsTeamVisible(*ThisPlayer))) {
 				const PixelPos cursorMapPos = UI.MouseViewport->ScreenToMapPixelPos(CursorScreenPos);
 
-				unit = UnitOnScreen(cursorMapPos.x, cursorMapPos.y);
+				unit = UnitUnderPoint(CursorScreenPos, cursorMapPos);
 			}
 			if (unit) {
 				// FIXME: Not nice coded, button number hardcoded!
