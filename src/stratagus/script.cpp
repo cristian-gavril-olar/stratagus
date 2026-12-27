@@ -365,6 +365,16 @@ static int CclSetEdgePassForTest(lua_State *l)
 	return 0;
 }
 
+// R12 test hook only: where a map tile is on the minimap.
+static int CclMinimapScreenForTest(lua_State *l)
+{
+	LuaCheckArgs(l, 2);
+	const PixelPos p = UI.Minimap.TilePosToScreenPos(Vec2i(LuaToNumber(l, 1), LuaToNumber(l, 2)));
+	lua_pushinteger(l, p.x);
+	lua_pushinteger(l, p.y);
+	return 2;
+}
+
 // R8 test hook only: remove a forest tile the way a finished harvest does.
 static int CclClearWoodTileForTest(lua_State *l)
 {
@@ -2972,6 +2982,7 @@ void ScriptRegister()
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
 	lua_register(Lua, "ScrollForTest", CclScrollForTest);
 	lua_register(Lua, "CursorForTest", CclCursorForTest);
+	lua_register(Lua, "MinimapScreenForTest", CclMinimapScreenForTest);
 	lua_register(Lua, "SetEdgePassForTest", CclSetEdgePassForTest);
 	lua_register(Lua, "HitWallForTest", CclHitWallForTest);
 	lua_register(Lua, "ClearWoodTileForTest", CclClearWoodTileForTest);

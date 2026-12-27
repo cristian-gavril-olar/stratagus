@@ -514,12 +514,17 @@ void CMinimap::DrawViewportArea(const CViewport &viewport, int alpha) const
 		                             viewport.BottomRightPos, PixelPos(viewport.TopLeftPos.x, viewport.BottomRightPos.y)};
 		PixelPos m[4];
 		for (int i = 0; i < 4; ++i) {
-			const Vec2i t = Map.MapPixelPosToTilePos(viewport.ScreenToMapPixelPos(corners[i]));
-			m[i] = TilePosToScreenPos(t);
+			// to the map pixel, not the whole tile, so the outline has the right size at every scale
+			const PixelPos p = viewport.ScreenToMapPixelPos(corners[i]);
+			m[i] = PixelPos(X + XOffset + p.x * MinimapScaleX / (MINIMAP_FAC * PixelTileSize.x),
+			                Y + YOffset + p.y * MinimapScaleY / (MINIMAP_FAC * PixelTileSize.y));
 		}
+		PushClipping();
+		SetClipping(X, Y, X + W - 1, Y + H - 1); // a view over the map edge must not draw over the interface
 		for (int i = 0; i < 4; ++i) {
 			Video.DrawLineClip(UI.ViewportCursorColor, m[i], m[(i + 1) % 4]);
 		}
+		PopClipping();
 		return;
 	}
 	// Determine and save region below minimap cursor
