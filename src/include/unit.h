@@ -743,6 +743,8 @@ extern int SelectUnitsByType(CUnit &base);
 /// Toggle units from the same type (if selectable by rectangle)
 extern int ToggleUnitsByType(CUnit &base);
 /// Select the units belonging to a particular group
+/// Test hook: select exactly these units
+extern void SelectUnitList(std::vector<CUnit *> units);
 extern int SelectGroup(int group_number,
                        EGroupSelectionMode mode = EGroupSelectionMode::SelectableByRectangleOnly);
 /// Add the units from the same group as the one in parameter
