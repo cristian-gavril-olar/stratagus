@@ -362,13 +362,14 @@ void SendCommandReturnGoods(CUnit &unit, CUnit *goal, EFlushMode flush)
 ** @param what    pointer to unit-type of the unit to be trained.
 ** @param flush   Flag flush all pending commands.
 */
-void SendCommandTrainUnit(CUnit &unit, CUnitType &what, EFlushMode flush)
+void SendCommandTrainUnit(CUnit &unit, CUnitType &what, EFlushMode flush, int nth)
 {
 	if (IsReplayGame()) {
 		CommandLog("train", &unit, flush, -1, -1, nullptr, what.Ident.c_str(), -1);
 		CommandTrainUnit(unit, what, flush);
 	} else {
-		NetworkSendCommand(MessageCommandTrain, unit, 0, 0, nullptr, &what, flush);
+		// the queue drops a command equal to a waiting one: several orders at once are numbered in the unused x
+		NetworkSendCommand(MessageCommandTrain, unit, nth, 0, nullptr, &what, flush);
 	}
 }
 

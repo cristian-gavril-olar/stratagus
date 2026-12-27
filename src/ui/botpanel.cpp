@@ -40,6 +40,7 @@
 
 #include "ui.h"
 
+#include "action/action_train.h"
 #include "actions.h"
 #include "commands.h"
 #include "depend.h"
@@ -1293,6 +1294,99 @@ void CButtonPanel::DoClicked_Build(int button)
 	}
 }
 
+/// Food taken by everything the player has ordered to be trained and that does not exist yet
+static int QueuedDemand()
+{
+	int demand = 0;
+	for (const CUnit *unit : ThisPlayer->GetUnits()) {
+		for (const auto &order : unit->Orders) {
+			if (order->Action == UnitAction::Train) {
+				const CUnitType &type = static_cast<const COrder_Train &>(*order).GetUnitType();
+				demand += type.Stats[ThisPlayer->Index].Variables[DEMAND_INDEX].Value;
+			}
+		}
+	}
+	return demand;
+}
+
+/// The name of the building this side's workers build for more food (Farm, hut, ...)
+std::string FoodBuildingName()
+{
+	const CUnitType *best = nullptr;
+	int most = 1; // a town hall feeds one: not what is meant
+	for (const auto &button : UnitButtonTable) {
+		if (button->Action != ButtonCmd::Build) {
+			continue;
+		}
+		const bool ours = ranges::any_of(ThisPlayer->GetUnits(), [&](const CUnit *unit) {
+			return button->UnitMask.find("," + unit->Type->Ident + ",") != std::string::npos;
+		});
+		const CUnitType &type = UnitTypeByIdent(button->ValueStr);
+		const int supply = type.Stats[ThisPlayer->Index].Variables[SUPPLY_INDEX].Value;
+		if (ours && supply > most) {
+			best = &type;
+			most = supply;
+		}
+	}
+	return best != nullptr ? _(best->Name.c_str()) : _("Farm");
+}
+
+static void AnnounceNotEnough(int missing)
+{
+	for (int i = 1; i < MaxCosts; ++i) {
+		if (missing & (1 << i)) {
+			UI.StatusLine.Announce(Format(_("Not enough %s"), _(DefaultResourceNames[i].c_str())));
+			return;
+		}
+	}
+}
+
+/**
+**  One click on a train button queues one. With shift up to five, but no more than the resources pay for and than
+**  food is left for, counting what is queued already; the first one is queued as a plain click would.
+*/
+static void QueueTraining(CUnit &building, CUnitType &type)
+{
+	const CPlayer &player = *ThisPlayer;
+	const int demand = type.Stats[player.Index].Variables[DEMAND_INDEX].Value;
+	const bool shift = (KeyModifiers & ModifierShift) != 0;
+	int affordable = 5;
+	int scarce = 1; // the resource that limits it
+	for (int i = 1; i < MaxCosts; ++i) {
+		const int cost = type.Stats[player.Index].Costs[i];
+		if (cost > 0) {
+			const int pays = (player.Resources[i] + player.StoredResources[i]) / cost;
+			if (pays < affordable) {
+				affordable = pays;
+				scarce = i;
+			}
+		}
+	}
+	const int fed = demand > 0 ? std::max(0, player.Supply - player.Demand - QueuedDemand()) / demand : 5;
+	const int count = shift ? std::max(1, std::min({5, affordable, fed})) : 1;
+
+	UI.StatusLine.Clear();
+	UI.StatusLine.ClearCosts();
+	for (int i = 0; i < count; ++i) {
+		SendCommandTrainUnit(building, type, shift ? EFlushMode::Off : EFlushMode::On, i);
+	}
+
+	std::string name = _(type.Name.c_str());
+	if (count > 1) {
+		name += "s";
+	}
+	if (fed < 1) { // the click stands, as the rules say, but this one will wait
+		UI.StatusLine.Announce(Format(_("Not enough food: build a %s"), FoodBuildingName().c_str()));
+	} else if (shift && count < 5 && fed <= affordable) {
+		UI.StatusLine.Announce(Format(_("%d %s queued: need a %s"), count, name.c_str(), FoodBuildingName().c_str()));
+	} else if (shift && count < 5) {
+		UI.StatusLine.Announce(Format(_("%d %s queued: no more %s"), count, name.c_str(),
+		                               _(DefaultResourceNames[scarce].c_str())));
+	} else if (shift) {
+		UI.StatusLine.Announce(Format(_("%d %s queued"), count, name.c_str()));
+	}
+}
+
 void CButtonPanel::DoClicked_Train(int button)
 {
 	// NEW CODE FOR CButtonPanel::DoClicked_Train(int button)
@@ -1315,13 +1409,16 @@ void CButtonPanel::DoClicked_Train(int button)
 	if (Selected[best_training_place]->CurrentAction() == UnitAction::Train && !EnableTrainingQueue) {
 		ThisPlayer->Notify(ColorYellow, Selected[best_training_place]->tilePos, "%s", _("Unit training queue is full"));
 	}
-	else if (ThisPlayer->CheckLimits(type) == ECheckLimit::Ok && !ThisPlayer->CheckUnitType(type)) {
-		const EFlushMode flush = !(KeyModifiers & ModifierShift) ? EFlushMode::On : EFlushMode::Off;
-		SendCommandTrainUnit(*Selected[best_training_place], type, flush);
-		UI.StatusLine.Clear();
-		UI.StatusLine.ClearCosts();
+	else if (ThisPlayer->CheckLimits(type) == ECheckLimit::Ok) {
+		const int missing = ThisPlayer->CheckUnitType(type);
+		if (missing) {
+			AnnounceNotEnough(missing);
+		} else {
+			QueueTraining(*Selected[best_training_place], type);
+		}
 	}
 	else if (ThisPlayer->CheckLimits(type) == ECheckLimit::InsufficientSupply) {
+		UI.StatusLine.Announce(Format(_("Not enough food: build a %s"), FoodBuildingName().c_str()));
 		if (GameSounds.NotEnoughFood[ThisPlayer->Race].Sound) {
 			PlayGameSound(GameSounds.NotEnoughFood[ThisPlayer->Race].Sound.get(), MaxSampleVolume);
 		}

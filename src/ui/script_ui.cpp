@@ -839,6 +839,19 @@ static void ParseButtonStyleProperties(lua_State *l, ButtonStyleProperties *p)
 /**
 **  SetPopupAnchor(x, y): the bottom right corner of the button popups. Without arguments: above the button.
 */
+std::optional<PixelPos> TrainingStatusPos;
+
+static int CclSetTrainingStatus(lua_State *l)
+{
+	if (lua_gettop(l) == 0) {
+		TrainingStatusPos.reset();
+		return 0;
+	}
+	LuaCheckArgs(l, 2);
+	TrainingStatusPos = PixelPos(LuaToNumber(l, 1), LuaToNumber(l, 2));
+	return 0;
+}
+
 static int CclSetPopupAnchor(lua_State *l)
 {
 	if (lua_gettop(l) == 0) {
@@ -1379,6 +1392,7 @@ void UserInterfaceCclRegister()
 
 	lua_register(Lua, "DefineButtonStyle", CclDefineButtonStyle);
 	lua_register(Lua, "SetPopupAnchor", CclSetPopupAnchor);
+	lua_register(Lua, "SetTrainingStatus", CclSetTrainingStatus);
 	lua_register(Lua, "SetResourceIconHeight", CclSetResourceIconHeight);
 	lua_register(Lua, "SetNoSelectionStatsLayout", CclSetNoSelectionStatsLayout);
 
