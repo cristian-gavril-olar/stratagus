@@ -89,7 +89,7 @@ private:
 	IsoFit GetIsoFit() const;
 	Vec2i IsoTileAt(const PixelPos &screenPos) const; /// unclamped: outside the map off the diamond
 	void CreateIsoLookup();
-	void UpdateIsoTerrain(const Vec2i *onlyTile);
+	void UpdateIsoTerrain(); /// repaint the pixels whose last-seen tile differs from the painted one
 	void UpdateIso(int redPhase);
 	void DrawIsoUnit(const class CUnit &unit, uint32_t color, const class CUnitType &type);
 	void DrawIsoViewportArea(const CViewport &viewport) const;
@@ -118,6 +118,8 @@ private:
 	int CreatedW = 0;
 	int CreatedH = 0;
 	std::vector<int> IsoTiles; /// per surface pixel: map field index, -1 outside the diamond
+	std::vector<int> IsoPainted; /// per surface pixel: the terrain tile painted there
+	bool Remaking = false;     /// remaking in a running game: paint what was last seen, not what is there now
 
 private:
 	struct MinimapSettings

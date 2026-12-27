@@ -129,6 +129,7 @@ Vec2i CMinimap::IsoTileAt(const PixelPos &screenPos) const
 void CMinimap::CreateIsoLookup()
 {
 	IsoTiles.assign(W * H, -1);
+	IsoPainted.assign(W * H, -1);
 	for (int my = 0; my < H; ++my) {
 		for (int mx = 0; mx < W; ++mx) {
 			const Vec2i tile = IsoTileAt(PixelPos(X + mx, Y + my));
@@ -139,15 +140,22 @@ void CMinimap::CreateIsoLookup()
 	}
 }
 
+/// The terrain a player knows of: what was last seen there. At map start every tile counts as seen as it is.
+static int KnownTile(const CMapField &mf)
+{
+	const int seen = mf.playerInfo.SeenTile;
+	return (!ReplayRevealMap && seen) ? seen : mf.getGraphicTile();
+}
+
 /**
-**  Iso: copy terrain pixels for every pixel of the diamond, or only for those of one tile.
+**  Iso: copy terrain pixels for the diamond, from what was last seen. The engine does not tell the minimap when a
+**  tile is seen again, so this compares and repaints on every update.
 */
-void CMinimap::UpdateIsoTerrain(const Vec2i *onlyTile)
+void CMinimap::UpdateIsoTerrain()
 {
 	SDL_Surface *tiles = Map.TileGraphic->getSurface();
 	const int bpp = tiles->format->BytesPerPixel;
 	const int tilepitch = tiles->w / PixelTileSize.x;
-	const int only = onlyTile ? onlyTile->y * Map.Info.MapWidth + onlyTile->x : -1;
 
 	if (bpp == 1) {
 		SDL_SetPaletteColors(MinimapTerrainSurface->format->palette, tiles->format->palette->colors, 0, 256);
@@ -155,13 +163,14 @@ void CMinimap::UpdateIsoTerrain(const Vec2i *onlyTile)
 	for (int my = 0; my < H; ++my) {
 		for (int mx = 0; mx < W; ++mx) {
 			const int index = IsoTiles[my * W + mx];
-			if (index < 0 || (onlyTile && index != only)) {
+			if (index < 0) {
 				continue;
 			}
-			int tile = onlyTile ? Map.Fields[index].playerInfo.SeenTile : 0;
-			if (!tile) {
-				tile = Map.Fields[index].getGraphicTile();
+			const int tile = KnownTile(Map.Fields[index]);
+			if (tile == IsoPainted[my * W + mx]) {
+				continue;
 			}
+			IsoPainted[my * W + mx] = tile;
 			// the same four sample points of a tile as the square minimap
 			const int x = PixelTileSize.x * (tile % tilepitch) + 7 + (mx & 1) * 8;
 			const int y = PixelTileSize.y * (tile / tilepitch) + 6 + (my & 1) * 8;
@@ -232,7 +241,7 @@ void CMinimap::Create()
 		SDL_SetColorKey(MinimapSurface, SDL_TRUE, IsoKeyColor());
 		SDL_FillRect(MinimapSurface, nullptr, IsoKeyColor());
 		CreateIsoLookup();
-		UpdateIsoTerrain(nullptr);
+		UpdateIsoTerrain();
 	} else {
 		IsoTiles.clear();
 		UpdateTerrain();
@@ -284,7 +293,8 @@ void CMinimap::UpdateTerrain()
 	//
 	for (int my = YOffset; my < H - YOffset; ++my) {
 		for (int mx = XOffset; mx < W - XOffset; ++mx) {
-			const int tile = Map.Fields[Minimap2MapX[mx] + Minimap2MapY[my]].getGraphicTile();
+			const CMapField &mf = Map.Fields[Minimap2MapX[mx] + Minimap2MapY[my]];
+			const int tile = Remaking ? KnownTile(mf) : mf.getGraphicTile();
 			const int xofs = PixelTileSize.x * (tile % tilepitch);
 			const int yofs = PixelTileSize.y * (tile / tilepitch);
 
@@ -333,8 +343,7 @@ void CMinimap::UpdateXY(const Vec2i &pos)
 		return;
 	}
 	if (CreatedIso) {
-		UpdateIsoTerrain(&pos);
-		return;
+		return; // UpdateIsoTerrain compares every tile on each update
 	}
 
 	int scalex = MinimapScaleX * SCALE_PRECISION / MINIMAP_FAC;
@@ -518,7 +527,9 @@ void CMinimap::RemakeIfStale()
 		return;
 	}
 	Destroy();
+	Remaking = true;
 	Create(); // also drops the event circles, whose places belong to the old mapping
+	Remaking = false;
 	Update();
 }
 
@@ -588,6 +599,7 @@ void CMinimap::Update()
 */
 void CMinimap::UpdateIso(int redPhase)
 {
+	UpdateIsoTerrain();
 	SDL_FillRect(MinimapSurface, nullptr, SDL_MapRGB(MinimapSurface->format, 0, 0, 0));
 	if (WithTerrain) {
 		SDL_BlitSurface(MinimapTerrainSurface, nullptr, MinimapSurface, nullptr);
@@ -732,6 +744,7 @@ void CMinimap::Destroy()
 	Minimap2MapX.clear();
 	Minimap2MapY.clear();
 	IsoTiles.clear();
+	IsoPainted.clear();
 }
 
 /**
