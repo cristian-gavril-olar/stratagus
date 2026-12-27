@@ -604,6 +604,39 @@ static std::vector<WorldItem> WorldItems(const CViewport &vp, const std::vector<
 	return items;
 }
 
+/// A click on a crown means that tree, not the ground behind it.
+bool PickResourceUpright(const CViewport &vp, const PixelPos &screen, Vec2i &tile)
+{
+	if (Projection::CurrentViewMode != Projection::ViewMode::Iso) {
+		return false;
+	}
+	int best = -1;
+	for (const Upright::Item &upright : Upright::Collect(vp)) {
+		const PixelPos local = screen - upright.Pos;
+		if (local.x < 0 || local.y < 0 || local.x >= upright.Size.x || local.y >= upright.Size.y) {
+			continue;
+		}
+		const CMapField &field = *Map.Field(upright.Tile);
+		bool resource = false;
+		for (int res = 1; res < MaxCosts; ++res) {
+			resource = resource || (field.playerInfo.IsExplored(*ThisPlayer) && field.IsTerrainResourceOnMap(res));
+		}
+		const int front = (upright.Tile.x + upright.Tile.y) * 4096 + upright.Tile.x;
+		if (!resource || front <= best) {
+			continue;
+		}
+		DrawList::Item shape;
+		shape.Graphic = upright.Graphic;
+		shape.Pos = upright.Pos;
+		shape.Size = upright.Size;
+		if (DrawList::SolidOf(shape).At(local.x, local.y)) {
+			best = front;
+			tile = upright.Tile;
+		}
+	}
+	return best >= 0;
+}
+
 static void DrawWorldItem(const CViewport &vp, const WorldItem &item)
 {
 	if (item.Unit != nullptr) {
@@ -895,6 +928,7 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
 		const Uint64 start = SDL_GetPerformanceCounter();
 		DrawList::DrawOutlines();
+		DrawIsoTargetTile(*this);
 		IsoOutlinePassTicks += SDL_GetPerformanceCounter() - start;
 		++IsoPassFrames;
 	}

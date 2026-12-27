@@ -665,6 +665,14 @@ extern void DrawSelectionNone(IntColor, int, int, int, int);
 class CViewport;
 /// Iso with replacement art: the selection marking on the ground, drawn before any picture
 extern void DrawIsoGroundMark(const CViewport &vp, const CUnit &unit);
+
+/// The target of an order just given flashes three times (isometric view; a picture only, not part of the game state)
+extern void MarkTargetUnit(const CUnit &unit);
+extern void MarkTargetTile(const Vec2i &pos);
+extern void DrawIsoTargetTile(const CViewport &vp);
+/// Isometric view: the gathered tile (a tree) whose picture is under a screen point, the front one if several are
+extern bool PickResourceUpright(const CViewport &vp, const PixelPos &screen, Vec2i &tile);
+extern bool NewTargetMark; /// set by the two Mark functions; the click code clears it before an order
 /// Draw circle around unit
 extern void DrawSelectionCircle(IntColor, int, int, int, int);
 /// Draw circle filled with alpha around unit

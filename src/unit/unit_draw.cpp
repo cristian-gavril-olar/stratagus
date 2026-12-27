@@ -194,15 +194,80 @@ static void DrawGroundLine(IntColor color, const std::vector<PixelPos> &points, 
 	}
 }
 
+// The flash on the target of the last order. Kept here for drawing only: no unit field, nothing saved or hashed.
+namespace
+{
+struct TargetMark {
+	int slot = -1;             // the unit's slot, or -1 for a tile
+	Vec2i tile{-1, -1};
+	IntColor color = 0;
+	unsigned long start = 0;
+	bool active = false;
+
+	unsigned long Age() const { return GameCycle - start; }
+	bool Running() const { return active && GameCycle >= start && Age() < 26; }
+	bool Shown() const { return Running() && Age() % 10 < 6; }  // on 6 cycles, off 4: three times
+} Flash;
+}
+bool NewTargetMark;
+
+void MarkTargetUnit(const CUnit &unit)
+{
+	const bool resource = unit.Type->GivesResource && unit.Player->Index == PlayerNumNeutral;
+	const IntColor color = ThisPlayer->IsEnemy(unit) ? Video.MapRGB(TheScreen->format, 255, 48, 32)
+	                     : resource || !ThisPlayer->IsTeamed(unit) ? Video.MapRGB(TheScreen->format, 255, 200, 32)
+	                     : Video.MapRGB(TheScreen->format, 190, 255, 40);
+	Flash = {UnitNumber(unit), Vec2i{-1, -1}, color, GameCycle, true};
+	NewTargetMark = UsesGroundMarks();
+}
+
+void MarkTargetTile(const Vec2i &pos)
+{
+	Flash = {-1, pos, Video.MapRGB(TheScreen->format, 255, 200, 32), GameCycle, true};
+	NewTargetMark = UsesGroundMarks();
+}
+
+/// An ellipse on the ground, twice as wide as high
+static std::vector<PixelPos> GroundEllipse(const PixelPos &centre, float rx)
+{
+	std::vector<PixelPos> points;
+	const int segments = 48;
+	for (int i = 0; i < segments; ++i) {
+		const double a = 2 * M_PI * i / segments;
+		points.push_back(centre + PixelDiff(std::lround(rx * std::cos(a)), std::lround(rx / 2 * std::sin(a))));
+	}
+	return points;
+}
+
+/// A flashing tile (a tree). Drawn over the pictures: inside a forest the trees in front would hide it.
+void DrawIsoTargetTile(const CViewport &vp)
+{
+	if (!UsesGroundMarks() || Flash.slot != -1 || !Flash.Shown() || !Map.Info.IsPointOnMap(Flash.tile)) {
+		return;
+	}
+	const float scale = Projection::DiamondHeight(Projection::CurrentWorldScale) / float(PixelTileSize.y);
+	const PixelPos centre = vp.MapToScreenPixelPos(Map.TilePosToMapPixelPos_Center(Flash.tile));
+	DrawGroundLine(Flash.color, GroundEllipse(centre, 22 * scale), std::max(2, static_cast<int>(3 * scale + 0.5f)));
+}
+
 /**
 **  The selection marking of one unit on the ground: a building gets the diamond of its footprint, a little outside it;
 **  every other unit an ellipse twice as wide as high where it stands. Sizes come from the tile size, not the picture.
 */
 void DrawIsoGroundMark(const CViewport &vp, const CUnit &unit)
 {
-	IntColor color;
-	if (!UsesGroundMarks() || DrawSelection == DrawSelectionNone || unit.Destroyed || unit.Container
-		|| unit.Type->BoolFlag[REVEALER_INDEX].value || !SelectionColour(unit, color)) {
+	IntColor color = 0;
+	if (!UsesGroundMarks() || unit.Destroyed || unit.Container || unit.Type->BoolFlag[REVEALER_INDEX].value) {
+		return;
+	}
+	// The target of an order: flashes in its own colour. For the next seconds the game's slow blink of a unit
+	// that is not selected is not drawn, it would repeat the flash in another way.
+	const bool target = Flash.active && Flash.slot == UnitNumber(unit) && GameCycle >= Flash.start
+	                    && Flash.Age() < 5 * CYCLES_PER_SECOND;
+	if (target && Flash.Shown()) {
+		color = Flash.color;
+	} else if ((target && !unit.Selected && !unit.TeamSelected) || DrawSelection == DrawSelectionNone
+	           || !SelectionColour(unit, color)) {
 		return;
 	}
 	// the same state the unit is drawn from: what is seen now, or what is remembered
@@ -230,12 +295,7 @@ void DrawIsoGroundMark(const CViewport &vp, const CUnit &unit)
 				centre += shadow;
 			}
 		}
-		const float rx = 22 * scale * type.TileWidth;
-		const int segments = 48;
-		for (int i = 0; i < segments; ++i) {
-			const double a = 2 * M_PI * i / segments;
-			points.push_back(centre + PixelDiff(std::lround(rx * std::cos(a)), std::lround(rx / 2 * std::sin(a))));
-		}
+		points = GroundEllipse(centre, 22 * scale * type.TileWidth);
 	}
 	DrawGroundLine(color, points, thick);
 }
