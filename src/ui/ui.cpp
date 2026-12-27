@@ -36,6 +36,8 @@
 
 #include "stratagus.h"
 
+#include "panel_layout.h"
+
 #include "projection.h"
 
 #include "ui.h"
@@ -317,6 +319,8 @@ CUserInterface::~CUserInterface()
 */
 void CleanUserInterface()
 {
+	NoSelectionLayout.reset();
+	PopupAnchor.reset();
 	UI.Fillers.clear();
 
 	// Resource Icons

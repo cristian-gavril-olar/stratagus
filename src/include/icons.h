@@ -122,9 +122,9 @@ public:
 	/// Draw icon
 	void DrawIcon(const PixelPos &pos, const int player = -1) const;
 	/// Draw grayscale icon
-	void DrawGrayscaleIcon(const PixelPos &pos, const int player = -1) const;
+	void DrawGrayscaleIcon(const PixelPos &pos, const int player = -1, const ButtonStyle *style = nullptr) const;
 	/// Draw cooldown spell
-	void DrawCooldownSpellIcon(const PixelPos &pos, const int percent) const;
+	void DrawCooldownSpellIcon(const PixelPos &pos, const int percent, const ButtonStyle *style = nullptr) const;
 	/// Draw icon of a unit
 	void DrawUnitIcon(const ButtonStyle &style,
 					  unsigned flags, const PixelPos &pos, const std::string &text, const int playerIndex = -1) const;

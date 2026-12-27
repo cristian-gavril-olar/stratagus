@@ -36,6 +36,8 @@
 
 #include "stratagus.h"
 
+#include "panel_layout.h"
+
 #include "ui.h"
 
 #include "actions.h"
@@ -582,10 +584,16 @@ void DrawPopup(const ButtonAction &button, const CUIButton &uibutton, int x, int
 		popupCache.popupHeight = popupHeight;
 	}
 
-	x = std::min<int>(x, Video.Width - 1 - popupWidth);
-	clamp<int>(&x, 0, Video.Width - 1);
-	y = y - popupHeight - 10;
-	clamp<int>(&y, 0, Video.Height - 1);
+	if (PopupAnchor) {
+		const PixelPos at = AnchoredPopupPos(*PopupAnchor, {popupWidth, popupHeight}, {Video.Width, Video.Height});
+		x = at.x;
+		y = at.y;
+	} else {
+		x = std::min<int>(x, Video.Width - 1 - popupWidth);
+		clamp<int>(&x, 0, Video.Width - 1);
+		y = y - popupHeight - 10;
+		clamp<int>(&y, 0, Video.Height - 1);
+	}
 
 	// Background
 	Video.FillTransRectangle(popup.BackgroundColor, x, y, popupWidth, popupHeight, popup.BackgroundColor >> ASHIFT);
@@ -785,9 +793,10 @@ void CButtonPanel::Draw()
 
 		if (cooldownSpell) {
 			buttons[i].Icon.Icon->DrawCooldownSpellIcon(pos,
-														maxCooldown * 100 / SpellTypeTable[buttons[i].Value]->CoolDown);
+														maxCooldown * 100 / SpellTypeTable[buttons[i].Value]->CoolDown,
+														UI.ButtonPanel.Buttons[i].Style);
 		} else if (gray) {
-			buttons[i].Icon.Icon->DrawGrayscaleIcon(pos);
+			buttons[i].Icon.Icon->DrawGrayscaleIcon(pos, -1, UI.ButtonPanel.Buttons[i].Style);
 		} else {
 			int player = -1;
 			if (Selected.empty() == false && Selected[0]->IsAlive()) {

@@ -114,6 +114,7 @@ public:
 	ETextAlignment TextAlign = ETextAlignment::Undefined; /// Text alignment
 	int TextX = 0;                  /// Text X location
 	int TextY = 0;                  /// Text Y location
+	bool ScaleIcon = false;         /// draw the icon smoothly scaled to Width x Height
 	ButtonStyleProperties Default;  /// Default button properties
 	ButtonStyleProperties Hover;    /// Hover button properties
 	ButtonStyleProperties Clicked;  /// Clicked button properties

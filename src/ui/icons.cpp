@@ -151,9 +151,11 @@ void CIcon::DrawIcon(const PixelPos &pos, const int player) const
 **
 **  @param pos     display pixel position
 */
-void CIcon::DrawGrayscaleIcon(const PixelPos &pos, const int player) const
+void CIcon::DrawGrayscaleIcon(const PixelPos &pos, const int player, const ButtonStyle *style) const
 {
-	if (this->GScale) {
+	if (this->GScale && style && style->ScaleIcon) {
+		DrawScaledFrame(*this->GScale, this->Frame, pos.x, pos.y, {style->Width, style->Height}, player);
+	} else if (this->GScale) {
 		if (player != -1) {
 			this->GScale->DrawPlayerColorFrameClip(player, this->Frame, pos.x, pos.y);
 		} else {
@@ -168,8 +170,20 @@ void CIcon::DrawGrayscaleIcon(const PixelPos &pos, const int player) const
 **  @param pos       display pixel position
 **  @param percent   cooldown percent
 */
-void CIcon::DrawCooldownSpellIcon(const PixelPos &pos, const int percent) const
+void CIcon::DrawCooldownSpellIcon(const PixelPos &pos, const int percent, const ButtonStyle *style) const
 {
+	if (this->GScale && style && style->ScaleIcon) {
+		// the grey icon, then the lower part of the coloured one
+		DrawScaledFrame(*this->GScale, this->Frame, pos.x, pos.y, {style->Width, style->Height}, -1);
+		const int height = (style->Height * (100 - percent)) / 100;
+		SDL_Rect clip;
+		SDL_GetClipRect(TheScreen, &clip);
+		const SDL_Rect part{pos.x, pos.y + style->Height - height, style->Width, height};
+		SDL_SetClipRect(TheScreen, &part);
+		DrawScaledFrame(*this->G, this->Frame, pos.x, pos.y, {style->Width, style->Height}, -1);
+		SDL_SetClipRect(TheScreen, &clip);
+		return;
+	}
 	// TO-DO: implement more effect types (clock-like)
 	if (this->GScale) {
 		this->GScale->DrawFrameClip(this->Frame, pos.x, pos.y);
@@ -315,41 +329,44 @@ void CIcon::DrawUnitIcon(const ButtonStyle &style, unsigned flags,
 			Video.DrawRectangle(ColorGreen, pos.x + shift, pos.y + shift, s.Width, s.Height);
 		}
 	} else if (Preference.IconsShift) {
+		// the bevel is drawn around a 46x38 icon; a scaled one has the size of its style
+		const int dx = s.ScaleIcon ? s.Width - 46 : 0;
+		const int dy = s.ScaleIcon ? s.Height - 38 : 0;
 		// Left and top edge of Icon
-		Video.DrawHLine(ColorWhite, pos.x - 1, pos.y - 1, 49);
-		Video.DrawVLine(ColorWhite, pos.x - 1, pos.y, 40);
-		Video.DrawVLine(ColorWhite, pos.x, pos.y + 38, 2);
-		Video.DrawHLine(ColorWhite, pos.x + 46, pos.y, 2);
+		Video.DrawHLine(ColorWhite, pos.x - 1, pos.y - 1, 49 + dx);
+		Video.DrawVLine(ColorWhite, pos.x - 1, pos.y, 40 + dy);
+		Video.DrawVLine(ColorWhite, pos.x, pos.y + 38 + dy, 2);
+		Video.DrawHLine(ColorWhite, pos.x + 46 + dx, pos.y, 2);
 
 		// Bottom and Right edge of Icon
-		Video.DrawHLine(ColorGray, pos.x + 1, pos.y + 38, 47);
-		Video.DrawHLine(ColorGray, pos.x + 1, pos.y + 39, 47);
-		Video.DrawVLine(ColorGray, pos.x + 46, pos.y + 1, 37);
-		Video.DrawVLine(ColorGray, pos.x + 47, pos.y + 1, 37);
+		Video.DrawHLine(ColorGray, pos.x + 1, pos.y + 38 + dy, 47 + dx);
+		Video.DrawHLine(ColorGray, pos.x + 1, pos.y + 39 + dy, 47 + dx);
+		Video.DrawVLine(ColorGray, pos.x + 46 + dx, pos.y + 1, 37 + dy);
+		Video.DrawVLine(ColorGray, pos.x + 47 + dx, pos.y + 1, 37 + dy);
 
-		Video.DrawRectangle(ColorBlack, pos.x - 3, pos.y - 3, 52, 44);
-		Video.DrawRectangle(ColorBlack, pos.x - 4, pos.y - 4, 54, 46);
+		Video.DrawRectangle(ColorBlack, pos.x - 3, pos.y - 3, 52 + dx, 44 + dy);
+		Video.DrawRectangle(ColorBlack, pos.x - 4, pos.y - 4, 54 + dx, 46 + dy);
 
 		if (flags & IconActive) { // Code to make a border appear around the icon when the mouse hovers over it.
-			Video.DrawRectangle(ColorGray, pos.x - 4, pos.y - 4, 54, 46);
+			Video.DrawRectangle(ColorGray, pos.x - 4, pos.y - 4, 54 + dx, 46 + dy);
 			DrawUIButton(&s, flags, pos.x, pos.y, text, player);
 		}
 
 		if (flags & IconClicked) { // Shift the icon a bit to make it look like it's been pressed.
 			DrawUIButton(&s, flags, pos.x + 1, pos.y + 1, text, player);
 			if (flags & IconSelected) {
-				Video.DrawRectangle(ColorGreen, pos.x + 1, pos.y + 1, 46, 38);
+				Video.DrawRectangle(ColorGreen, pos.x + 1, pos.y + 1, 46 + dx, 38 + dy);
 			}
-			Video.DrawRectangle(ColorGray, pos.x, pos.y, 48, 40);
-			Video.DrawVLine(ColorDarkGray, pos.x - 1, pos.y - 1, 40);
-			Video.DrawHLine(ColorDarkGray, pos.x - 1, pos.y - 1, 49);
-			Video.DrawHLine(ColorDarkGray, pos.x - 1, pos.y + 39, 2);
+			Video.DrawRectangle(ColorGray, pos.x, pos.y, 48 + dx, 40 + dy);
+			Video.DrawVLine(ColorDarkGray, pos.x - 1, pos.y - 1, 40 + dy);
+			Video.DrawHLine(ColorDarkGray, pos.x - 1, pos.y - 1, 49 + dx);
+			Video.DrawHLine(ColorDarkGray, pos.x - 1, pos.y + 39 + dy, 2);
 
-			Video.DrawRectangle(ColorGray, pos.x - 4, pos.y - 4, 54, 46);
+			Video.DrawRectangle(ColorGray, pos.x - 4, pos.y - 4, 54 + dx, 46 + dy);
 		} else {
 			DrawUIButton(&s, flags, pos.x, pos.y, text, player);
 			if (flags & IconSelected) {
-				Video.DrawRectangle(ColorGreen, pos.x, pos.y, 46, 38);
+				Video.DrawRectangle(ColorGreen, pos.x, pos.y, 46 + dx, 38 + dy);
 			}
 		}
 	} else {

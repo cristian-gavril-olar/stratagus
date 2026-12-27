@@ -34,6 +34,11 @@
 ----------------------------------------------------------------------------*/
 
 #include "stratagus.h"
+
+#include <map>
+#include <memory>
+#include <tuple>
+#include "panel_layout.h"
 #include "ui.h"
 #include "font.h"
 #include "menus.h"
@@ -47,6 +52,46 @@
 /*----------------------------------------------------------------------------
 -- UI buttons operation functions
 ----------------------------------------------------------------------------*/
+
+/**
+**  Draw a frame of @p graphic smoothly scaled to @p size. Each picture is scaled once: the key holds the
+**  palette, so team colours and palette swaps each get their own copy.
+*/
+void DrawScaledFrame(CGraphic &graphic, unsigned frame, int x, int y, const PixelSize &size, int player)
+{
+	if (frame >= graphic.frame_map.size()) {
+		return;
+	}
+	if (player != -1) {
+		// puts the player's colours into the palette, and draws nothing
+		SDL_Rect clip;
+		SDL_GetClipRect(TheScreen, &clip);
+		const SDL_Rect nothing{0, 0, 0, 0};
+		SDL_SetClipRect(TheScreen, &nothing);
+		static_cast<CPlayerColorGraphic &>(graphic).DrawPlayerColorFrameClip(player, frame, x, y);
+		SDL_SetClipRect(TheScreen, &clip);
+	}
+	SDL_Surface *source = graphic.getSurface();
+	uint64_t colors = 1469598103934665603ULL;
+	if (const SDL_Palette *palette = source->format->palette) {
+		for (int i = 0; i < palette->ncolors; ++i) {
+			const SDL_Color &c = palette->colors[i];
+			colors = (colors ^ (c.r | (c.g << 8) | (c.b << 16))) * 1099511628211ULL;
+		}
+	}
+	const auto key = std::make_tuple(static_cast<const void *>(source), frame, size.x, size.y, colors);
+	using Cache = std::map<std::tuple<const void *, unsigned, int, int, uint64_t>,
+	                       std::unique_ptr<SDL_Surface, void (*)(SDL_Surface *)>>;
+	static Cache &cache = *new Cache; // left alive: SDL is gone when static destructors run
+	auto it = cache.find(key);
+	if (it == cache.end()) {
+		const SDL_Rect from{graphic.frame_map[frame].x, graphic.frame_map[frame].y, graphic.Width, graphic.Height};
+		it = cache.emplace(key, std::unique_ptr<SDL_Surface, void (*)(SDL_Surface *)>(
+		                            ScaleSurfaceSmooth(source, from, size), SDL_FreeSurface)).first;
+	}
+	SDL_Rect to{x, y, 0, 0};
+	SDL_BlitSurface(it->second.get(), nullptr, TheScreen, &to);
+}
 
 /**
 **  Draw UI button 'button' on x,y
@@ -88,7 +133,12 @@ void DrawUIButton(ButtonStyle *style, unsigned flags, int x, int y,
 	if (pimage->Sprite) {
 		auto colorGraphic = std::dynamic_pointer_cast<CPlayerColorGraphic>(pimage->Sprite);
 
-		if (colorGraphic && player != -1) {
+		const bool scaled = style->ScaleIcon
+		                    && (pimage->Sprite->Width != style->Width || pimage->Sprite->Height != style->Height);
+		if (scaled) {
+			DrawScaledFrame(*pimage->Sprite, pimage->Frame, x, y, {style->Width, style->Height},
+			                colorGraphic ? player : -1);
+		} else if (colorGraphic && player != -1) {
 			colorGraphic->DrawPlayerColorFrameClip(player, pimage->Frame, x, y);
 		} else {
 			pimage->Sprite->DrawFrame(pimage->Frame, x, y);

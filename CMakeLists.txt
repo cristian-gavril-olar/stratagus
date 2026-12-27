@@ -305,6 +305,7 @@ set(ui_SRCS
 	src/ui/mainscr.cpp
 	src/ui/uibuttons_proc.cpp
 	src/ui/mouse.cpp
+	src/ui/panel_layout.cpp
 	src/ui/popup.cpp
 	src/ui/script_ui.cpp
 	src/ui/statusline.cpp
@@ -551,6 +552,7 @@ set(stratagus_tests_SRCS
 	tests/stratagus/test_missile_fire.cpp
 	tests/stratagus/test_resource_cleanup.cpp
 	tests/stratagus/test_draw_list.cpp
+	tests/stratagus/test_panel_layout.cpp
 	tests/stratagus/test_iso_ground.cpp
 	tests/stratagus/test_projection.cpp
 	tests/stratagus/test_trigger.cpp
