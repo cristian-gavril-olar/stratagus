@@ -102,6 +102,16 @@ void DrawScaledFrame(CGraphic &graphic, unsigned frame, int x, int y, const Pixe
 **  @param y      Y display position
 **  @param text   text to print on button
 */
+void DrawResourceIcon(CGraphic &graphic, unsigned frame, int x, int y)
+{
+	if (ResourceIconHeight > 0 && ResourceIconHeight != graphic.Height) {
+		const int width = (graphic.Width * ResourceIconHeight + graphic.Height / 2) / graphic.Height;
+		DrawScaledFrame(graphic, frame, x, y, {width, ResourceIconHeight}, -1);
+	} else {
+		graphic.DrawFrameClip(frame, x, y);
+	}
+}
+
 void DrawUIButton(ButtonStyle *style, unsigned flags, int x, int y,
 				  std::string_view text, int player)
 {

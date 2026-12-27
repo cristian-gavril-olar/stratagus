@@ -877,6 +877,8 @@ static int CclSetNoSelectionStatsLayout(lua_State *l)
 			layout.LineHeight = LuaToNumber(l, -1);
 		} else if (key == "Box") {
 			layout.Box = LuaToNumber(l, -1);
+		} else if (key == "EnemyColor") {
+			layout.EnemyColor = LuaToString(l, -1);
 		} else if (key == "Gap") {
 			layout.Gap = LuaToNumber(l, -1);
 		} else {
@@ -884,6 +886,13 @@ static int CclSetNoSelectionStatsLayout(lua_State *l)
 		}
 	}
 	NoSelectionLayout = layout;
+	return 0;
+}
+
+static int CclSetResourceIconHeight(lua_State *l)
+{
+	LuaCheckArgs(l, 1);
+	ResourceIconHeight = LuaToNumber(l, 1);
 	return 0;
 }
 
@@ -1370,6 +1379,7 @@ void UserInterfaceCclRegister()
 
 	lua_register(Lua, "DefineButtonStyle", CclDefineButtonStyle);
 	lua_register(Lua, "SetPopupAnchor", CclSetPopupAnchor);
+	lua_register(Lua, "SetResourceIconHeight", CclSetResourceIconHeight);
 	lua_register(Lua, "SetNoSelectionStatsLayout", CclSetNoSelectionStatsLayout);
 
 	//

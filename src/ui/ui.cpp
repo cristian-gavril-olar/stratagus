@@ -321,6 +321,7 @@ void CleanUserInterface()
 {
 	NoSelectionLayout.reset();
 	PopupAnchor.reset();
+	ResourceIconHeight = 0;
 	UI.Fillers.clear();
 
 	// Resource Icons

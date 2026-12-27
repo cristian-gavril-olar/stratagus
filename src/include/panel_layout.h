@@ -20,9 +20,12 @@ struct NoSelectionStatsLayout {
 	int LineHeight = 14;  /// from one player to the next
 	int Box = 12;         /// size of the colour box
 	int Gap = 8;          /// between the box and the name, and between the name and the score
+	std::string EnemyColor; /// font colour of enemy names; empty: the usual red
 };
 
 extern std::optional<NoSelectionStatsLayout> NoSelectionLayout;
+/// height of the resource icons in the resource bar and the status line; 0: as their picture is
+extern int ResourceIconHeight;
 /// bottom right corner of the button popups; unset: above the button
 extern std::optional<PixelPos> PopupAnchor;
 

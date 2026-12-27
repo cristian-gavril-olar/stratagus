@@ -35,6 +35,8 @@
 
 #include "stratagus.h"
 
+#include "menus.h"
+
 #include "ui/statusline.h"
 
 #include "font.h"
@@ -107,7 +109,7 @@ void CStatusLine::DrawCosts()
 	int x = UI.StatusLine.TextX + 268;
 	CLabel label(GetGameFont());
 	if (this->Costs[ManaResCost]) {
-		UI.Resources[ManaResCost].G->DrawFrameClip(UI.Resources[ManaResCost].IconFrame, x, UI.StatusLine.TextY);
+		DrawResourceIcon(*UI.Resources[ManaResCost].G, UI.Resources[ManaResCost].IconFrame, x, UI.StatusLine.TextY);
 
 		x += 20;
 		x += label.Draw(x, UI.StatusLine.TextY, this->Costs[ManaResCost]);
@@ -117,8 +119,7 @@ void CStatusLine::DrawCosts()
 		if (this->Costs[i]) {
 			x += 5;
 			if (UI.Resources[i].G) {
-				UI.Resources[i].G->DrawFrameClip(UI.Resources[i].IconFrame,
-					x, UI.StatusLine.TextY);
+				DrawResourceIcon(*UI.Resources[i].G, UI.Resources[i].IconFrame, x, UI.StatusLine.TextY);
 				x += 20;
 			}
 			x += label.Draw(x, UI.StatusLine.TextY, this->Costs[i]);
