@@ -391,7 +391,7 @@ void UiToggleBigMap()
 */
 static const double GameSpeedSteps[] = {0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0};
 
-static std::string GameSpeedText()
+std::string GameSpeedFactor()
 {
 	double ratio = double(CyclesPerSecond) / CYCLES_PER_SECOND;
 	for (const double step : GameSpeedSteps) {      // a step's own value, as the keys set it (0.75 at 23 cycles)
@@ -409,7 +409,12 @@ static std::string GameSpeedText()
 	if (text.back() == '.') {
 		text.pop_back();
 	}
-	return "Game speed: " + text + "x";
+	return text + "x";
+}
+
+static std::string GameSpeedText()
+{
+	return "Game speed: " + GameSpeedFactor();
 }
 
 /**

@@ -84,6 +84,14 @@ static void DrawMenuButtonArea_noNetwork()
 					 // (UI.MenuButton.Clicked ? MI_FLAGS_CLICKED : 0),
 					 UI.MenuButton.X, UI.MenuButton.Y,
 					 UI.MenuButton.Text);
+		// UI.S (Opus): the game speed factor, right of the Menu button's frame in the isometric view, 12 px to its left
+		if (Projection::CurrentViewMode == Projection::ViewMode::Iso && UI.MenuButton.Style && UI.MenuButton.Style->Font) {
+			const std::string factor = GameSpeedFactor();
+			const CFont &font = *UI.MenuButton.Style->Font;
+			const int x = UI.MenuButton.X - 12 - font.Width(factor);
+			const int y = UI.MenuButton.Y + (UI.MenuButton.Style->Height - font.Height()) / 2;
+			CLabel(font).Draw(x, y, factor);
+		}
 	}
 }
 

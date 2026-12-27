@@ -358,6 +358,8 @@ extern bool HandleCheats(const std::string &input);
 
 /// Call the lua function HandleCommandKey
 bool HandleCommandKey(int key);
+/// UI.S: the game speed as a factor, "1x", "0.75x", "1.5x" (the step name when the speed is exactly a step).
+std::string GameSpeedFactor();
 
 //
 // Chaos pur.
