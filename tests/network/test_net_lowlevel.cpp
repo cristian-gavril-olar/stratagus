@@ -184,7 +184,6 @@ public:
 private:
 	void DoJob() override
 	{
-		server->Listen();
 		server->Accept();
 
 		Foo foo;
@@ -202,6 +201,8 @@ TEST_CASE_FIXTURE(AutoNetwork, "ExchangeTCP")
 	const int clientPort = 6501;
 
 	ServerTCP server(serverPort);
+	// Listen on the test thread before the client connects; it used to run inside the sender thread (race: the client could connect first).
+	server.Listen();
 	SenderTCPJob sender(server);
 	sender.Run();
 
