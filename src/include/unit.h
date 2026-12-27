@@ -670,6 +670,8 @@ extern void DrawIsoGroundMark(const CViewport &vp, const CUnit &unit);
 extern void MarkTargetUnit(const CUnit &unit);
 extern void MarkTargetTile(const Vec2i &pos);
 extern void DrawIsoTargetTile(const CViewport &vp);
+extern void ClearTargetMark();  /// the map is gone: forget the mark
+extern bool TargetMarkShown();  /// whether the flash is in an "on" phase now
 /// Isometric view: the gathered tile (a tree) whose picture is under a screen point, the front one if several are
 extern bool PickResourceUpright(const CViewport &vp, const PixelPos &screen, Vec2i &tile);
 extern bool NewTargetMark; /// set by the two Mark functions; the click code clears it before an order

@@ -555,6 +555,7 @@ set(stratagus_tests_SRCS
 	tests/stratagus/test_draw_list.cpp
 	tests/stratagus/test_panel_layout.cpp
 	tests/stratagus/test_iso_ground.cpp
+	tests/stratagus/test_target_mark.cpp
 	tests/stratagus/test_projection.cpp
 	tests/stratagus/test_trigger.cpp
 	tests/stratagus/test_unitptr.cpp

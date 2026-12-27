@@ -344,6 +344,7 @@ void CMap::Init()
 void CMap::Clean(const bool isHardClean /* = false*/)
 {
 	this->Fields.clear();
+	ClearTargetMark();
 
 	// Tileset freed by Tileset?
 
