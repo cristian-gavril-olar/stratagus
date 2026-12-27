@@ -106,6 +106,8 @@ const CUnit *CurrentUnit()
 	return Current;
 }
 
+bool BrightOutline = false;
+
 void DrawOutlines()
 {
 	const int width = OutlineWidth(Projection::DiamondHeight(Projection::CurrentWorldScale));
@@ -139,9 +141,17 @@ void DrawOutlines()
 			continue;
 		}
 		Outlines[i] = OutlinePixels(ShapeOf(item), covered, width);
-		const CColor team = PlayerColorsRGB[item.PlayerColor][0];
+		CColor team = PlayerColorsRGB[item.PlayerColor][0];
+		const CColor dark = team;
+		if (BrightOutline) { // F7 comparison: the brightest shade of the team as the line, the edge as before
+			for (const CColor &shade : PlayerColorsRGB[item.PlayerColor]) {
+				if (shade.R + shade.G + shade.B > team.R + team.G + team.B) {
+					team = shade;
+				}
+			}
+		}
 		const Uint32 teamColour = Video.MapRGB(TheScreen->format, team.R, team.G, team.B);
-		const Uint32 edgeColour = Video.MapRGB(TheScreen->format, team.R / 4, team.G / 4, team.B / 4);
+		const Uint32 edgeColour = Video.MapRGB(TheScreen->format, dark.R / 4, dark.G / 4, dark.B / 4);
 		for (int y = 0; y < item.Size.y; ++y) {
 			for (int x = 0; x < item.Size.x; ++x) {
 				const uint8_t value = Outlines[i][y * item.Size.x + x];

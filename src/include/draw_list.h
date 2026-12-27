@@ -77,6 +77,9 @@ const CUnit *CurrentUnit();
 /// D15-D17: draw the outlines of the covered parts of mobile units, after the world and fog.
 void DrawOutlines();
 
+/// F7 comparison only: draw the outline line in the team's brightest shade.
+extern bool BrightOutline;
+
 /// Test support: the middle one of a unit's outline pixels in the last frame drawn; false if it has none.
 bool OutlinePixelOf(const CUnit &unit, PixelPos &screen);
 

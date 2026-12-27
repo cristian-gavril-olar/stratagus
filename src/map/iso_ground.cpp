@@ -16,6 +16,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <vector>
 
 namespace IsoGround
 {
@@ -146,6 +147,50 @@ SDL_Color ColourOf(const std::string &terrain)
 	return found == colours.end() ? SDL_Color{52, 92, 40, 255} : found->second;
 }
 
+/// Every pixel of the rectangle gets a ground colour: a transparent one that of the nearest solid pixel in its row,
+/// and a row without any that of the row beside. The tile's exact shape comes from TileRows, not from the picture, and
+/// at some scales it is a pixel wider than the picture's diamond.
+void CopyFilled(SDL_Surface *from, SDL_Surface *to)
+{
+	const Surface source(SDL_ConvertSurfaceFormat(from, SDL_PIXELFORMAT_ARGB8888, 0));
+	const int width = std::min(source->w, to->w), height = std::min(source->h, to->h);
+	std::vector<bool> filled(to->h, false);
+	const auto row = [to](int y) { return reinterpret_cast<Uint32 *>(static_cast<Uint8 *>(to->pixels) + y * to->pitch); };
+	for (int y = 0; y < height; ++y) {
+		const Uint32 *in = reinterpret_cast<const Uint32 *>(static_cast<const Uint8 *>(source->pixels) + y * source->pitch);
+		std::vector<int> solid;
+		for (int x = 0; x < width; ++x) {
+			if ((in[x] >> 24) >= 128) {
+				solid.push_back(x);
+			}
+		}
+		if (solid.empty()) {
+			continue;
+		}
+		size_t near = 0;
+		for (int x = 0; x < to->w; ++x) {
+			while (near + 1 < solid.size() && std::abs(solid[near + 1] - x) <= std::abs(solid[near] - x)) {
+				++near;
+			}
+			const Uint32 c = in[solid[near]];
+			row(y)[x] = SDL_MapRGB(to->format, (c >> 16) & 0xFF, (c >> 8) & 0xFF, c & 0xFF);
+		}
+		filled[y] = true;
+	}
+	for (int y = 1; y < to->h; ++y) { // empty rows below a filled one
+		if (!filled[y] && filled[y - 1]) {
+			std::memcpy(row(y), row(y - 1), to->w * sizeof(Uint32));
+			filled[y] = true;
+		}
+	}
+	for (int y = to->h - 2; y >= 0; --y) { // and above
+		if (!filled[y] && filled[y + 1]) {
+			std::memcpy(row(y), row(y + 1), to->w * sizeof(Uint32));
+			filled[y] = true;
+		}
+	}
+}
+
 /// The overlay's picture, or one made of the plain colours of the two terrains.
 Surface MakePiece(const Ground &ground, int variant, int width, int height)
 {
@@ -156,10 +201,13 @@ Surface MakePiece(const Ground &ground, int variant, int width, int height)
 	if (file.empty() && variant != 0 && !ground.Second.empty()) {
 		file = IsoOverlay::GroundFile(PieceName(ground, 0)); // one picture of a join serves both letters
 	}
+	if (file.empty() && !ground.Second.empty() && PieceVariants(ground, 1) == 1) {
+		file = IsoOverlay::GroundFile(name.substr(0, name.size() - 1)); // a shade join may be named without the letter
+	}
 	if (!file.empty()) {
 		auto graphic = CGraphic::New(file, width, height);
 		graphic->Load();
-		SDL_BlitSurface(graphic->getSurface(), nullptr, made.get(), nullptr);
+		CopyFilled(graphic->getSurface(), made.get());
 		return made;
 	}
 	IsoOverlay::NoteMissingGround(name);
