@@ -47,6 +47,7 @@
 #include "trigger.h"
 #include "ui.h"
 #include "unit.h"
+#include "unit_manager.h"
 
 #include <optional>
 #include <set>
@@ -352,6 +353,32 @@ static int CclSelectedForTest(lua_State *l)
 		n += 1;
 	}
 	return n;
+}
+
+// R6 test hook only (read-only): screen position of the first unit of a player with a given type ident.
+// Returns the draw anchor (top-left of its map footprint as the renderer places it) and the footprint centre, both in screen pixels, then its tile.
+static int CclUnitScreenForTest(lua_State *l)
+{
+	const int player = LuaToNumber(l, 1);
+	const std::string ident(LuaToString(l, 2));
+	if (UI.SelectedViewport == nullptr) {
+		return 0;
+	}
+	for (CUnit *unit : UnitManager->GetUnits()) {
+		if (unit->Player->Index != player || unit->Type->Ident != ident || !unit->IsAliveOnMap()) {
+			continue;
+		}
+		const PixelPos anchor = UI.SelectedViewport->MapToScreenPixelPos(unit->GetMapPixelPosTopLeft());
+		const PixelPos centre = UI.SelectedViewport->MapToScreenPixelPos(unit->GetMapPixelPosCenter());
+		lua_pushinteger(l, anchor.x);
+		lua_pushinteger(l, anchor.y);
+		lua_pushinteger(l, centre.x);
+		lua_pushinteger(l, centre.y);
+		lua_pushinteger(l, unit->tilePos.x);
+		lua_pushinteger(l, unit->tilePos.y);
+		return 6;
+	}
+	return 0;
 }
 
 // R3: the view mode as a validated name for the saved setting. Unlike the test hook, these are part of the game's API.
@@ -2801,6 +2828,7 @@ void ScriptRegister()
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
 	lua_register(Lua, "SetViewModeForTest", CclSetViewModeForTest);
 	lua_register(Lua, "GetViewMode", CclGetViewMode);
+	lua_register(Lua, "UnitScreenForTest", CclUnitScreenForTest);
 	lua_register(Lua, "SetViewMode", CclSetViewMode);
 	lua_register(Lua, "PickTileForTest", CclPickTileForTest);
 	lua_register(Lua, "TileScreenCenterForTest", CclTileScreenCenterForTest);
