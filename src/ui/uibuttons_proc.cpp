@@ -86,6 +86,15 @@ void DrawResourceIcon(CGraphic &graphic, unsigned frame, int x, int y)
 	}
 }
 
+/**
+**  Draw UI button 'button' on x,y
+**
+**  @param style  Button style
+**  @param flags  State of Button (clicked, mouse over...)
+**  @param x      X display position
+**  @param y      Y display position
+**  @param text   text to print on button
+*/
 void DrawUIButton(ButtonStyle *style, unsigned flags, int x, int y,
 				  std::string_view text, int player)
 {
