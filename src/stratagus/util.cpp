@@ -177,15 +177,17 @@ long isqrt(long num)
 uint32_t fletcher32(std::string_view content)
 {
 	std::vector<uint16_t> alphas;
-	size_t consideredChars = 0;
+	// A plain flag, not (count++ % 2): MSVC 14.44 for ARM64 inverts that test and crashes on the first letter.
+	bool lowByte = true;
 	for (size_t i = 0; i < content.size(); i++) {
 		uint16_t c = content[i];
 		if (c >= 'A' && c <= 'z') {
-			if ((consideredChars++ % 2) == 0) {
+			if (lowByte) {
 				alphas.push_back(c);
 			} else {
 				alphas.back() |= c << 8;
 			}
+			lowByte = !lowByte;
 		}
 	}
 
