@@ -35,6 +35,7 @@
 ----------------------------------------------------------------------------*/
 
 #include "stratagus.h"
+#include "projection.h"
 
 #include "commands.h"
 #include "interface.h"
@@ -668,12 +669,37 @@ static void SelectSpritesInsideRectangle(const PixelPos &corner_topleft, const P
 */
 int SelectUnitsInRectangle(const PixelPos &corner_topleft, const PixelPos &corner_bottomright)
 {
-    const Vec2i t0 = Map.MapPixelPosToTilePos(corner_topleft);
-    const Vec2i t1 = Map.MapPixelPosToTilePos(corner_bottomright);
     const Vec2i range(2, 2);
-    std::vector<CUnit *> table = Select(t0 - range, t1 + range);
-
-    SelectSpritesInsideRectangle(corner_topleft, corner_bottomright, table);
+    std::vector<CUnit *> table;
+    if (Projection::CurrentViewMode == Projection::ViewMode::Iso && CurrentViewport != nullptr) {
+        // R10 (Iso): the box is a screen rectangle. Rebuild its four screen corners, take candidate tiles from them,
+        // then test each unit's sprite in screen space. The Classic map rectangle would select units outside the box.
+        const PixelPos a = CurrentViewport->MapToScreenPixelPos(corner_topleft);
+        const PixelPos b = CurrentViewport->MapToScreenPixelPos(corner_bottomright);
+        const PixelPos sTL(std::min(a.x, b.x), std::min(a.y, b.y));
+        const PixelPos sBR(std::max(a.x, b.x), std::max(a.y, b.y));
+        const PixelPos corners[4] = {sTL, PixelPos(sBR.x, sTL.y), sBR, PixelPos(sTL.x, sBR.y)};
+        int minX = 1 << 30, minY = 1 << 30, maxX = -(1 << 30), maxY = -(1 << 30);
+        for (const PixelPos &c : corners) {
+            const Vec2i t = Map.MapPixelPosToTilePos(CurrentViewport->ScreenToMapPixelPos(c));
+            minX = std::min(minX, static_cast<int>(t.x)); minY = std::min(minY, static_cast<int>(t.y));
+            maxX = std::max(maxX, static_cast<int>(t.x)); maxY = std::max(maxY, static_cast<int>(t.y));
+        }
+        table = Select(Vec2i(minX, minY) - range, Vec2i(maxX, maxY) + range);
+        ranges::erase_if(table, [&](const CUnit *unit) {
+            const CUnitType &type = *unit->Type;
+            const PixelPos sp = CurrentViewport->MapToScreenPixelPos(unit->GetMapPixelPosCenter());
+            const int left = sp.x + type.Offset.x - (type.BoxWidth + type.BoxOffset.x) / 2;
+            const int top = sp.y + type.Offset.y - (type.BoxHeight + type.BoxOffset.y) / 2;
+            return left + type.BoxWidth + type.BoxOffset.x < sTL.x || left > sBR.x
+			    || top + type.BoxHeight + type.BoxOffset.y < sTL.y || top > sBR.y;
+        });
+    } else {
+        const Vec2i t0 = Map.MapPixelPosToTilePos(corner_topleft);
+        const Vec2i t1 = Map.MapPixelPosToTilePos(corner_bottomright);
+        table = Select(t0 - range, t1 + range);
+        SelectSpritesInsideRectangle(corner_topleft, corner_bottomright, table);
+    }
 
     // 1) search for the player units selectable with rectangle
     //Wyrmgus start
