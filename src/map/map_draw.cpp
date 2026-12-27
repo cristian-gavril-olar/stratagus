@@ -36,6 +36,7 @@
 #include "font.h"
 #include "fow.h"
 #include "draw_list.h"
+#include "iso_ground.h"
 #include "map.h"
 #include "projection.h"
 #include "missile.h"
@@ -358,8 +359,6 @@ void CViewport::FillTileDiamond(const Vec2i &tile, Uint32 colour, int alpha) con
 
 void CViewport::DrawMapBackgroundIsoProcedural() const
 {
-	// R4 placeholder: a flat diamond per visible map tile, drawn as 32 rows of the same whole-pixel formula the
-	// projection uses (|dx|/32 + |dy|/16 <= 1 for a 64x32 tile). Not art; enough to test the projection.
 	const PixelPos corners[2] = {this->TopLeftPos, this->BottomRightPos};
 	int minX = 1 << 30, minY = 1 << 30, maxX = -(1 << 30), maxY = -(1 << 30);
 	for (const PixelPos &c : {corners[0], corners[1], PixelPos(corners[0].x, corners[1].y), PixelPos(corners[1].x, corners[0].y)}) {
@@ -368,13 +367,16 @@ void CViewport::DrawMapBackgroundIsoProcedural() const
 		minX = std::min(minX, tx); minY = std::min(minY, ty);
 		maxX = std::max(maxX, tx); maxY = std::max(maxY, ty);
 	}
-	const Uint32 colour = Video.MapRGB(TheScreen->format, 52, 92, 40);
-	for (int ty = minY - 3; ty <= maxY + 3; ++ty) {
-		for (int tx = minX - 3; tx <= maxX + 3; ++tx) {
-			if (tx < 0 || ty < 0 || tx >= Map.Info.MapWidth || ty >= Map.Info.MapHeight) {
+	// R4: what the player last saw on each tile; a tile never explored stays black
+	for (int ty = std::max(minY - 3, 0); ty <= std::min(maxY + 3, Map.Info.MapHeight - 1); ++ty) {
+		for (int tx = std::max(minX - 3, 0); tx <= std::min(maxX + 3, Map.Info.MapWidth - 1); ++tx) {
+			const CMapField &mf = *Map.Field(tx, ty);
+			// a map revealed by the game's settings shows its never-explored tiles, as in Classic
+			if (!ReplayRevealMap && GameSettings.RevealMap == MapRevealModes::cHidden
+				&& mf.playerInfo.TeamVisibilityState(*ThisPlayer) == 0) {
 				continue;
 			}
-			this->FillTileDiamond(Vec2i(tx, ty), colour, 255);
+			IsoGround::Draw(*this, Vec2i(tx, ty), ReplayRevealMap ? mf.getGraphicTile() : mf.playerInfo.SeenTile);
 		}
 	}
 }

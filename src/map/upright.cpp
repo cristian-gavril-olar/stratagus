@@ -36,7 +36,8 @@ namespace
 {
 bool SeenByPlayer(const CMapField &mf)
 {
-	return ReplayRevealMap || mf.playerInfo.TeamVisibilityState(*ThisPlayer) != 0;
+	return ReplayRevealMap || GameSettings.RevealMap != MapRevealModes::cHidden
+		|| mf.playerInfo.TeamVisibilityState(*ThisPlayer) != 0;
 }
 
 tile_index SeenTileOf(const CMapField &mf)

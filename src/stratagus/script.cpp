@@ -35,6 +35,8 @@
 
 #include "script.h"
 
+#include "iso_ground.h"
+
 #include "animation/animation_setplayervar.h"
 #include "font.h"
 #include "game.h"
@@ -406,6 +408,30 @@ static int CclOutlinePixelForTest(lua_State *l)
 	lua_pushinteger(l, p.x);
 	lua_pushinteger(l, p.y);
 	return 2;
+}
+
+// R4: DefineIsoGround(terrain, variants): how many pictures a solid ground terrain has.
+static int CclDefineIsoGround(lua_State *l)
+{
+	LuaCheckArgs(l, 2);
+	IsoGround::DefineVariants(std::string(LuaToString(l, 1)), LuaToNumber(l, 2));
+	return 0;
+}
+
+// R4 test hook only: the number of tileset terrains with no ground.
+static int CclUnmappedGroundForTest(lua_State *l)
+{
+	LuaCheckArgs(l, 0);
+	lua_pushinteger(l, IsoGround::UnmappedTerrains());
+	return 1;
+}
+
+// R4 test hook only: the ground picture name of a graphic tile.
+static int CclIsoGroundForTest(lua_State *l)
+{
+	LuaCheckArgs(l, 1);
+	lua_pushstring(l, IsoGround::PieceNameOfTile(LuaToNumber(l, 1)).c_str());
+	return 1;
 }
 
 // R8 test hook only: remove a forest tile the way a finished harvest does.
@@ -3026,6 +3052,9 @@ void ScriptRegister()
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
 	lua_register(Lua, "ScrollForTest", CclScrollForTest);
 	lua_register(Lua, "CursorForTest", CclCursorForTest);
+	lua_register(Lua, "DefineIsoGround", CclDefineIsoGround);
+	lua_register(Lua, "IsoGroundForTest", CclIsoGroundForTest);
+	lua_register(Lua, "UnmappedGroundForTest", CclUnmappedGroundForTest);
 	lua_register(Lua, "OutlinePixelForTest", CclOutlinePixelForTest);
 	lua_register(Lua, "SetMessageOffset", CclSetMessageOffset);
 	lua_register(Lua, "SoundPlaceForTest", CclSoundPlaceForTest);

@@ -191,6 +191,7 @@ set(map_SRCS
 	src/map/script_map.cpp
 	src/map/script_tileset.cpp
 	src/map/tileset.cpp
+	src/map/iso_ground.cpp
 	src/map/upright.cpp
 )
 source_group(map FILES ${map_SRCS})
@@ -549,6 +550,7 @@ set(stratagus_tests_SRCS
 	tests/stratagus/test_missile_fire.cpp
 	tests/stratagus/test_resource_cleanup.cpp
 	tests/stratagus/test_draw_list.cpp
+	tests/stratagus/test_iso_ground.cpp
 	tests/stratagus/test_projection.cpp
 	tests/stratagus/test_trigger.cpp
 	tests/stratagus/test_unitptr.cpp

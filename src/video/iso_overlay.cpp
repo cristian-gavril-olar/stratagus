@@ -18,6 +18,8 @@
 
 #include "iso_overlay.h"
 
+#include "iso_ground.h"
+
 #include "filesystem.h"
 #include "map.h"
 #include "tileset.h"
@@ -121,6 +123,29 @@ PixelSize LargestTerrain()
 	return largest;
 }
 
+std::string GroundName(const std::string &name)
+{
+	// beside the folder of the tileset's image: tilesets/summer/terrain/summer.png -> tilesets/summer/ground/
+	return (fs::path(Map.Tileset.ImageFile).parent_path().parent_path() / "ground" / (name + ".png")).generic_string();
+}
+
+std::string GroundFile(const std::string &name)
+{
+	if (!IsActive()) {
+		return "";
+	}
+	const fs::path file = Directory / "iso" / ScaleFolder(Projection::CurrentWorldScale) / fs::path(GroundName(name)).relative_path();
+	return fs::exists(file) ? file.generic_string() : "";
+}
+
+void NoteMissingGround(const std::string &name)
+{
+	static std::set<std::string> reported;
+	if (IsActive() && reported.insert(name).second) {
+		printf("iso-fallback: %s\n", GroundName(name).c_str());
+	}
+}
+
 void SetDirectory(const std::string &directory)
 {
 	Directory = directory;
@@ -197,6 +222,7 @@ void Clear()
 	Reported.clear();
 	Terrains.clear();
 	TerrainGraphics.clear();
+	IsoGround::Clear();
 }
 
 }

@@ -45,6 +45,10 @@ struct Terrain {
 };
 
 void SetDirectory(const std::string &directory);
+/// R4: the file of a ground piece at the current scale (iso/<scale>/tilesets/<name of tileset>/ground/), or empty.
+std::string GroundFile(const std::string &name);
+/// One fallback line per missing ground piece, if an overlay is in use.
+void NoteMissingGround(const std::string &name);
 /// Declare the pictures of a terrain kind: <kind>-1.png to <kind>-<variants>.png beside the tileset's image, sizes in 1x pixels.
 void DefineTerrain(const std::string &kind, int variants, const PixelSize &size1x, const PixelPos &offset1x);
 /// The picture for a tile, loaded on first use; nullptr (and one fallback line) if the overlay has none.
