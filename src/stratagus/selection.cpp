@@ -492,6 +492,14 @@ int ToggleUnitsByType(CUnit &base)
     return Selected.size();
 }
 
+/// Test hook (SelectUnitsForTest): select exactly these units, as a drag rectangle would.
+void SelectUnitList(std::vector<CUnit *> units)
+{
+	if (!units.empty()) {
+		ChangeSelectedUnits(units.data(), units.size());
+	}
+}
+
 /**
 **  Change selected units to units from group group_number
 **  Doesn't change the selection if the group has no unit.

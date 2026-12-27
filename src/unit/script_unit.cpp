@@ -1613,6 +1613,26 @@ static int CclSelectSingleUnit(lua_State *l)
 }
 
 /**
+**  Test hook for scenes without a mouse: select several units at once, as a drag rectangle would.
+**
+** Example: <code>SelectUnitsForTest({unit1, unit2})</code>
+*/
+static int CclSelectUnitsForTest(lua_State *l)
+{
+	LuaCheckArgs(l, 1);
+	std::vector<CUnit *> units;
+	const int count = lua_rawlen(l, 1);
+	for (int i = 1; i <= count; ++i) {
+		lua_rawgeti(l, 1, i);
+		units.push_back(CclGetUnit(l));
+		lua_pop(l, 1);
+	}
+	SelectUnitList(units);
+	SelectionChanged();
+	return 0;
+}
+
+/**
 **  Find the next reachable resource unit that gives resource starting from a worker.
 **  Optional third argument is the range to search.
 **
@@ -1743,6 +1763,7 @@ void UnitCclRegister()
 	lua_register(Lua, "SlotUsage", CclSlotUsage);
 
 	lua_register(Lua, "SelectSingleUnit", CclSelectSingleUnit);
+	lua_register(Lua, "SelectUnitsForTest", CclSelectUnitsForTest);
 	lua_register(Lua, "EnableSimplifiedAutoTargeting", CclEnableSimplifiedAutoTargeting);
 
 	lua_register(Lua, "TurnTowardsLocation", CclTurnTowardsLocation);
