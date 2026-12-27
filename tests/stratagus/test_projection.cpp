@@ -450,3 +450,116 @@ TEST_CASE("R7: two buildings and three stacked objects keep a consistent order")
 	CHECK(Projection::FootprintOrder(over, a) == 0);
 }
 
+// ---- R7: the Iso draw order (same template the unit draw uses) on fake items ----
+
+namespace {
+struct FakeDrawItem {
+	int level;
+	int number;
+	Projection::Footprint fp;
+};
+}
+
+TEST_CASE("R7: Iso draw order puts a worker behind a hall when it is north or west of it, in front when south or east")
+{
+	const Projection::Footprint hall{10, 10, 14, 14};
+	std::vector<FakeDrawItem> items = {
+		{0, 1, {11, 15, 12, 16}}, // south: in front
+		{0, 2, hall},
+		{0, 3, {8, 11, 9, 12}},   // west: behind
+		{0, 4, {15, 11, 16, 12}}, // east: in front
+		{0, 5, {11, 8, 12, 9}},   // north: behind
+	};
+	Projection::SortIsoByFootprint(items, [](const FakeDrawItem &i) { return i.level; },
+	                              [](const FakeDrawItem &i) { return i.number; }, [](const FakeDrawItem &i) { return i.fp; });
+	auto pos = [&](int number) {
+		for (size_t k = 0; k < items.size(); ++k) {
+			if (items[k].number == number) {
+				return static_cast<int>(k);
+			}
+		}
+		return -1;
+	};
+	CHECK(pos(3) < pos(2));  // west worker before the hall
+	CHECK(pos(5) < pos(2));  // north worker before the hall
+	CHECK(pos(2) < pos(1));  // hall before the south worker
+	CHECK(pos(2) < pos(4));  // hall before the east worker
+}
+
+TEST_CASE("R7: draw levels stay separate: a higher level always draws after a lower one, whatever the footprints")
+{
+	std::vector<FakeDrawItem> items = {
+		{1, 1, {0, 0, 1, 1}},   // higher band, footprint behind
+		{0, 2, {5, 5, 6, 6}},   // lower band, footprint in front
+	};
+	Projection::SortIsoByFootprint(items, [](const FakeDrawItem &i) { return i.level; },
+	                              [](const FakeDrawItem &i) { return i.number; }, [](const FakeDrawItem &i) { return i.fp; });
+	CHECK(items[0].number == 2);
+	CHECK(items[1].number == 1);
+}
+
+// ---- R7: fallback for a cycle, and moving units by pixel footprint ----
+
+TEST_CASE("R7: a cycle releases its lowest unplaced item in base order; an item in front of the cycle stays last")
+{
+	// Relation: 0 before 1, 1 before 2, 2 before 0 (a cycle), and 3 is after everything (in front of the cycle).
+	auto rel = [](const Projection::Footprint &a, const Projection::Footprint &b) {
+		const int ia = a.x0, ib = b.x0;   // footprints here carry their index in x0
+		if (ia == 0 && ib == 1) return -1;
+		if (ia == 1 && ib == 2) return -1;
+		if (ia == 2 && ib == 0) return -1;
+		if (ia == 3 || ib == 3) return ia == 3 ? 1 : -1;
+		return 0;
+	};
+	std::vector<FakeDrawItem> items = {
+		{0, 1, {3, 0, 4, 1}}, {0, 2, {0, 0, 1, 1}}, {0, 3, {1, 0, 2, 1}}, {0, 4, {2, 0, 3, 1}},
+	};
+	Projection::SortByRelation(items, [](const FakeDrawItem &i) { return i.level; },
+	                           [](const FakeDrawItem &i) { return i.number; }, [](const FakeDrawItem &i) { return i.fp; }, rel);
+	CHECK(items.size() == 4);
+	CHECK(items.back().fp.x0 == 3);  // the item in front of the cycle is still last
+}
+
+TEST_CASE("R7: a moving unit is ordered by its pixel footprint: behind at start, halfway and end of a step beside a hall")
+{
+	const Projection::Footprint hall{320, 320, 448, 448};       // tiles (10..14, 10..14) in map pixels
+	// Start at tile (9,13) with no sub-tile offset: its footprint ends at x=320, so it is west of the hall (behind).
+	const Projection::Footprint start{288, 416, 320, 448};
+	CHECK(Projection::FootprintOrder(start, hall) == -1);
+	// Halfway down (IY = 16): still west of the hall.
+	const Projection::Footprint halfway{288, 432, 320, 464};
+	CHECK(Projection::FootprintOrder(halfway, hall) == -1);
+	// Arrived at tile (9,14): it is now south-west of the hall and does not overlap it on screen.
+	const Projection::Footprint end{288, 448, 320, 480};
+	CHECK(Projection::FootprintOrder(end, hall) == 0);
+}
+
+TEST_CASE("R7: corpse under a hall, flyer over it; the same order for shuffled input; unit number decides unrelated pairs")
+{
+	const Projection::Footprint hall{10, 10, 14, 14};
+	auto key = [](const FakeDrawItem &i) { return i.level; };
+	auto num = [](const FakeDrawItem &i) { return i.number; };
+	auto fp = [](const FakeDrawItem &i) { return i.fp; };
+	std::vector<FakeDrawItem> base = {
+		{41, 1, {12, 12, 13, 13}},  // flyer over the hall (effective level 41)
+		{39, 2, hall},               // corpse under: hall is in the ground band (40)
+		{40, 3, hall},
+	};
+	// Corpse (39) first, then the ground hall (40), then the flyer (41), whatever the input order.
+	std::vector<FakeDrawItem> a = base;
+	Projection::SortIsoByFootprint(a, key, num, fp);
+	CHECK(a[0].number == 2);
+	CHECK(a[1].number == 3);
+	CHECK(a[2].number == 1);
+	std::vector<FakeDrawItem> b = {base[2], base[0], base[1]};
+	Projection::SortIsoByFootprint(b, key, num, fp);
+	CHECK(b[0].number == 2);
+	CHECK(b[1].number == 3);
+	CHECK(b[2].number == 1);
+	// Two overlapping footprints have no footprint relation, so unit number decides (4 before 9), whatever the input order.
+	std::vector<FakeDrawItem> c = {{40, 9, {0, 0, 2, 2}}, {40, 4, {1, 1, 3, 3}}};
+	Projection::SortIsoByFootprint(c, key, num, fp);
+	CHECK(c[0].number == 4);
+	CHECK(c[1].number == 9);
+}
+

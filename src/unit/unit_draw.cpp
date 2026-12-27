@@ -1045,12 +1045,6 @@ static inline bool DrawLevelCompare(const CUnit *c1, const CUnit *c2)
 	int drawlevel1 = c1->GetDrawLevel();
 	int drawlevel2 = c2->GetDrawLevel();
 
-	if (drawlevel1 == drawlevel2 && Projection::CurrentViewMode == Projection::ViewMode::Iso) {
-		// R7 (Iso): depth from the footprint's place on the diagonal (x + y), never screen y. Ties: unit number.
-		const int d1 = (c1->tilePos.x + c1->Type->TileWidth - 1 + c1->tilePos.y + c1->Type->TileHeight - 1) * PixelTileSize.x + c1->IX + c1->IY;
-		const int d2 = (c2->tilePos.x + c2->Type->TileWidth - 1 + c2->tilePos.y + c2->Type->TileHeight - 1) * PixelTileSize.x + c2->IX + c2->IY;
-		return d1 == d2 ? UnitNumber(*c1) < UnitNumber(*c2) : d1 < d2;
-	}
 	if (drawlevel1 == drawlevel2) {
 		// diffpos compares unit's Y positions (bottom of sprite) on the map
 		// and uses X position in case Y positions are equal.
@@ -1075,68 +1069,52 @@ static inline bool DrawLevelCompare(const CUnit *c1, const CUnit *c2)
 ** band the footprint relations (Projection::FootprintOrder) are topologically sorted, ties broken by the base order.
 ** A cycle (possible with three overlapping footprints) keeps the remaining units in base order.
 */
+/// R7 (D7, Iso): is this unit drawn from what the player sees now (true), or from its remembered state (false), as Draw decides.
+static bool IsoUsesLiveState(const CUnit &unit)
+{
+	return ReplayRevealMap || unit.IsVisible(*ThisPlayer) || unit.Seen.Type == nullptr;
+}
+
+/// R7 (D7, Iso): flat (dying or ground-type objects) stay under the ground band; flyers stay over it; all else is the ground band.
+static int IsoEffectiveLevel(const CUnit &unit)
+{
+	const bool live = IsoUsesLiveState(unit);
+	const CUnitType *type = live ? unit.Type : unit.Seen.Type;
+	const bool dying = live && unit.CurrentAction() == UnitAction::Die;
+	const int raw = live ? unit.GetDrawLevel() : type->DrawLevel;
+	constexpr int groundBand = 40;
+	if (dying || type->DrawLevel <= 10) {
+		return std::min(raw, groundBand - 1);
+	}
+	if (live && type->MoveType == EMovement::Fly) {
+		return std::max(raw, groundBand + 1);
+	}
+	return groundBand;
+}
+
+/// R7 (D6, Iso): the unit's footprint in map pixels, from its sub-tile position (IX, IY), so a moving unit is ordered where it is.
+static Projection::Footprint IsoFootprint(const CUnit &unit)
+{
+	const bool live = IsoUsesLiveState(unit);
+	const Vec2i tile = live ? unit.tilePos : unit.Seen.tilePos;
+	const int ix = live ? unit.IX : unit.Seen.IX;
+	const int iy = live ? unit.IY : unit.Seen.IY;
+	const CUnitType *type = live ? unit.Type : unit.Seen.Type;
+	const int x0 = tile.x * PixelTileSize.x + ix;
+	const int y0 = tile.y * PixelTileSize.y + iy;
+	return Projection::Footprint{x0, y0, x0 + type->TileWidth * PixelTileSize.x, y0 + type->TileHeight * PixelTileSize.y};
+}
+
+int UnitDrawLevelForView(const CUnit &unit)
+{
+	return Projection::CurrentViewMode == Projection::ViewMode::Iso ? IsoEffectiveLevel(unit) : unit.GetDrawLevel();
+}
+
 static void SortIsoByFootprint(std::vector<CUnit *> &units)
 {
-	std::stable_sort(units.begin(), units.end(), [](const CUnit *a, const CUnit *b) {
-		if (a->GetDrawLevel() != b->GetDrawLevel()) {
-			return a->GetDrawLevel() < b->GetDrawLevel();
-		}
-		return UnitNumber(*a) < UnitNumber(*b);
-	});
-	auto footprintOf = [](const CUnit *u) {
-		return Projection::Footprint{u->tilePos.x, u->tilePos.y, u->tilePos.x + u->Type->TileWidth, u->tilePos.y + u->Type->TileHeight};
-	};
-	size_t begin = 0;
-	while (begin < units.size()) {
-		const int level = units[begin]->GetDrawLevel();
-		size_t end = begin;
-		while (end < units.size() && units[end]->GetDrawLevel() == level) {
-			++end;
-		}
-		const size_t m = end - begin;
-		std::vector<std::vector<size_t>> after(m);
-		std::vector<int> pending(m, 0);
-		for (size_t a = 0; a < m; ++a) {
-			for (size_t b = a + 1; b < m; ++b) {
-				const int order = Projection::FootprintOrder(footprintOf(units[begin + a]), footprintOf(units[begin + b]));
-				if (order == -1) {
-					after[a].push_back(b);
-					pending[b]++;
-				} else if (order == 1) {
-					after[b].push_back(a);
-					pending[a]++;
-				}
-			}
-		}
-		std::priority_queue<size_t, std::vector<size_t>, std::greater<size_t>> ready;
-		for (size_t i = 0; i < m; ++i) {
-			if (pending[i] == 0) {
-				ready.push(i);
-			}
-		}
-		std::vector<CUnit *> ordered;
-		std::vector<bool> placed(m, false);
-		while (!ready.empty()) {
-			const size_t u = ready.top();
-			ready.pop();
-			placed[u] = true;
-			ordered.push_back(units[begin + u]);
-			for (size_t v : after[u]) {
-				if (--pending[v] == 0) {
-					ready.push(v);
-				}
-			}
-		}
-		for (size_t i = 0; i < m; ++i) {
-			if (!placed[i]) {
-				ordered.push_back(units[begin + i]);
-			}
-		}
-		for (size_t i = 0; i < m; ++i) {
-			units[begin + i] = ordered[i];
-		}
-		begin = end;
-	}
+	Projection::SortIsoByFootprint(
+		units, [](const CUnit *u) { return IsoEffectiveLevel(*u); }, [](const CUnit *u) { return UnitNumber(*u); },
+		[](const CUnit *u) { return IsoFootprint(*u); });
 }
 
 std::vector<CUnit *> FindAndSortUnits(const CViewport &vp)

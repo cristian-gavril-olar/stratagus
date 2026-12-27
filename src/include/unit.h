@@ -300,6 +300,7 @@ public:
 
 	int GetDrawLevel() const;
 
+
 	bool IsAttackRanged(CUnit *goal, const Vec2i &goalPos);
 
 	PixelPos GetMapPixelPosTopLeft() const;
@@ -766,5 +767,8 @@ extern void SelectionCclRegister();
 extern void UnitCclRegister();
 
 //@}
+
+/// R7 (D7): the draw level used for ordering in this view. Classic: CUnit::GetDrawLevel(). Iso: flat, ground or air band.
+int UnitDrawLevelForView(const CUnit &unit);
 
 #endif // !__UNIT_H__

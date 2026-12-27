@@ -16,6 +16,12 @@
 
 #pragma once
 
+#include <algorithm>
+#include <cstddef>
+#include <functional>
+#include <queue>
+#include <vector>
+
 namespace Projection
 {
 
@@ -76,6 +82,83 @@ struct Footprint {
 /// R7 (D6): footprint order for the isometric draw. Returns -1 when a is behind b (drawn first), +1 when b is behind a,
 /// and 0 when neither is behind (they overlap on the map, or are separated in conflicting directions and do not overlap on screen).
 int FootprintOrder(const Footprint &a, const Footprint &b);
+
+/// R7 (D6, Iso): order items for drawing by footprint. Base order: draw level, then number. Inside each draw level the
+/// footprint relations (FootprintOrder) are topologically sorted, ties by the base order. A cycle keeps the remaining items in base order.
+template <typename T, typename LevelFn, typename NumberFn, typename FootFn, typename RelFn>
+void SortByRelation(std::vector<T> &items, LevelFn level, NumberFn number, FootFn foot, RelFn rel)
+{
+	std::stable_sort(items.begin(), items.end(), [&](const T &a, const T &b) {
+		if (level(a) != level(b)) {
+			return level(a) < level(b);
+		}
+		return number(a) < number(b);
+	});
+	size_t begin = 0;
+	while (begin < items.size()) {
+		const int lv = level(items[begin]);
+		size_t end = begin;
+		while (end < items.size() && level(items[end]) == lv) {
+			++end;
+		}
+		const size_t m = end - begin;
+		std::vector<std::vector<size_t>> after(m);
+		std::vector<int> pending(m, 0);
+		for (size_t a = 0; a < m; ++a) {
+			for (size_t b = a + 1; b < m; ++b) {
+				const int order = rel(foot(items[begin + a]), foot(items[begin + b]));
+				if (order == -1) {
+					after[a].push_back(b);
+					pending[b]++;
+				} else if (order == 1) {
+					after[b].push_back(a);
+					pending[a]++;
+				}
+			}
+		}
+		std::priority_queue<size_t, std::vector<size_t>, std::greater<size_t>> ready;
+		for (size_t i = 0; i < m; ++i) {
+			if (pending[i] == 0) {
+				ready.push(i);
+			}
+		}
+		std::vector<T> ordered;
+		std::vector<bool> placed(m, false);
+		size_t lowestUnplaced = 0;
+		while (ordered.size() < m) {
+			if (ready.empty()) {
+				// A cycle: release the lowest unplaced item in base order, so items in front of the cycle keep their order.
+				while (placed[lowestUnplaced]) {
+					++lowestUnplaced;
+				}
+				ready.push(lowestUnplaced);
+			}
+			const size_t u = ready.top();
+			ready.pop();
+			if (placed[u]) {
+				continue;
+			}
+			placed[u] = true;
+			ordered.push_back(items[begin + u]);
+			for (size_t v : after[u]) {
+				if (!placed[v] && --pending[v] == 0) {
+					ready.push(v);
+				}
+			}
+		}
+		for (size_t i = 0; i < m; ++i) {
+			items[begin + i] = ordered[i];
+		}
+		begin = end;
+	}
+}
+
+/// R7 (D6, Iso): order items by footprint (FootprintOrder) inside each draw level band.
+template <typename T, typename LevelFn, typename NumberFn, typename FootFn>
+void SortIsoByFootprint(std::vector<T> &items, LevelFn level, NumberFn number, FootFn foot)
+{
+	SortByRelation(items, level, number, foot, [](const Footprint &a, const Footprint &b) { return FootprintOrder(a, b); });
+}
 
 /// Map pixels per tile edge. Must equal the engine's PixelTileSize (checked by the tests).
 inline constexpr int TilePixels = 32;

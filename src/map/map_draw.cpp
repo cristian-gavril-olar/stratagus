@@ -528,7 +528,7 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 					++k;
 				}
 			} else if (j == nmissiles) {
-				if (unittable[i]->GetDrawLevel() < particletable[k]->getDrawLevel()) {
+				if (UnitDrawLevelForView(*unittable[i]) < particletable[k]->getDrawLevel()) {
 					unittable[i]->Draw(*this);
 					++i;
 				} else {
@@ -536,7 +536,7 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 					++k;
 				}
 			} else if (k == nparticles) {
-				if (unittable[i]->GetDrawLevel() < missiletable[j]->Type->DrawLevel) {
+				if (UnitDrawLevelForView(*unittable[i]) < missiletable[j]->Type->DrawLevel) {
 					unittable[i]->Draw(*this);
 					++i;
 				} else {
@@ -547,8 +547,8 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 					++j;
 				}
 			} else {
-				if (unittable[i]->GetDrawLevel() <= missiletable[j]->Type->DrawLevel) {
-					if (unittable[i]->GetDrawLevel() < particletable[k]->getDrawLevel()) {
+				if (UnitDrawLevelForView(*unittable[i]) <= missiletable[j]->Type->DrawLevel) {
+					if (UnitDrawLevelForView(*unittable[i]) < particletable[k]->getDrawLevel()) {
 						unittable[i]->Draw(*this);
 						++i;
 					} else {
