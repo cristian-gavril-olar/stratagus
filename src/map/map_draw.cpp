@@ -124,6 +124,15 @@ bool CViewport::IsInsideMapArea(const PixelPos &screenPixelPos) const
 // Convert viewport coordinates into map pixel coordinates
 PixelPos CViewport::ScreenToMapPixelPos(const PixelPos &screenPixelPos) const
 {
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		// R5 fix: in Iso the sub-tile Offset is map space. The true map origin is MapPos*32 + Offset, and it is projected
+		// with the rest of the view; it must not be added in screen space.
+		const PixelPos origin = Map.TilePosToMapPixelPos_TopLeft(this->MapPos) + this->Offset;
+		const PixelDiff rel = screenPixelPos - this->TopLeftPos;
+		const Projection::MapPixel local = Projection::ScreenToMap(Projection::ViewMode::Iso, Projection::CurrentWorldScale,
+		                                                           Projection::ScreenPixel{rel.x, rel.y});
+		return origin + PixelPos(local.x, local.y);
+	}
 	// R2: the camera-corrected view position goes through the projection's inverse. Classic is the identity, so the
 	// result is unchanged; Iso will use the same call with the Iso view mode.
 	const PixelDiff relPos = screenPixelPos - this->TopLeftPos + this->Offset;
@@ -137,13 +146,15 @@ PixelPos CViewport::ScreenToMapPixelPos(const PixelPos &screenPixelPos) const
 // Convert map pixel coordinates into viewport coordinates
 PixelPos CViewport::MapToScreenPixelPos(const PixelPos &mapPixelPos) const
 {
-	const PixelDiff relPos = mapPixelPos - Map.TilePosToMapPixelPos_TopLeft(this->MapPos);
 	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
-		// R2 (off by default): isometric projection of the view-relative position, then the camera.
+		// R5 fix: project the position relative to the true map origin (MapPos*32 + Offset); Offset is never added in screen space.
+		const PixelPos origin = Map.TilePosToMapPixelPos_TopLeft(this->MapPos) + this->Offset;
+		const PixelDiff rel = mapPixelPos - origin;
 		const Projection::ScreenPixel p = Projection::MapToScreen(Projection::ViewMode::Iso, Projection::CurrentWorldScale,
-		                                                          Projection::MapPixel{relPos.x, relPos.y});
-		return this->TopLeftPos + PixelDiff(p.x, p.y) - this->Offset;
+		                                                          Projection::MapPixel{rel.x, rel.y});
+		return this->TopLeftPos + PixelDiff(p.x, p.y);
 	}
+	const PixelDiff relPos = mapPixelPos - Map.TilePosToMapPixelPos_TopLeft(this->MapPos);
 
 	return this->TopLeftPos + relPos - this->Offset;
 }

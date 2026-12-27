@@ -312,6 +312,21 @@ static int CclPickTileForTest(lua_State *l)
 }
 
 // R10 test hook only: the screen centre of a tile in the selected viewport (CViewport::TilePosToScreen_Center).
+static int CclViewportStateForTest(lua_State *l)
+{
+	if (UI.SelectedViewport == nullptr) {
+		return 0;
+	}
+	const CViewport &v = *UI.SelectedViewport;
+	lua_pushinteger(l, v.TopLeftPos.x);
+	lua_pushinteger(l, v.TopLeftPos.y);
+	lua_pushinteger(l, v.MapPos.x);
+	lua_pushinteger(l, v.MapPos.y);
+	lua_pushinteger(l, v.Offset.x);
+	lua_pushinteger(l, v.Offset.y);
+	return 6;
+}
+
 static int CclTileScreenCenterForTest(lua_State *l)
 {
 	const int tx = LuaToNumber(l, 1);
@@ -2768,6 +2783,7 @@ void ScriptRegister()
 	lua_register(Lua, "SetViewModeForTest", CclSetViewModeForTest);
 	lua_register(Lua, "PickTileForTest", CclPickTileForTest);
 	lua_register(Lua, "TileScreenCenterForTest", CclTileScreenCenterForTest);
+	lua_register(Lua, "ViewportStateForTest", CclViewportStateForTest);
 	lua_register(Lua, "SelectedForTest", CclSelectedForTest);
 	lua_register(Lua, "LoadBuffer", CclLoadBuffer);
 
