@@ -197,34 +197,60 @@ static void DrawGroundLine(IntColor color, const std::vector<PixelPos> &points, 
 // The flash on the target of the last order. Kept here for drawing only: no unit field, nothing saved or hashed.
 namespace
 {
+enum class TargetColor { Resource, Own, Enemy };
+
 struct TargetMark {
 	int slot = -1;             // the unit's slot, or -1 for a tile
 	Vec2i tile{-1, -1};
-	IntColor color = 0;
+	TargetColor color = TargetColor::Resource;
 	unsigned long start = 0;
 	bool active = false;
 
 	unsigned long Age() const { return GameCycle - start; }
-	bool Running() const { return active && GameCycle >= start && Age() < 26; }
-	bool Shown() const { return Running() && Age() % 10 < 6; }  // on 6 cycles, off 4: three times
+	/// The mark ends with its 5 seconds, and at once when the cycle counter goes back (a new or a loaded game):
+	/// it must never come back when the counter passes the same numbers again.
+	bool Alive()
+	{
+		active = active && GameCycle >= start && Age() < 5 * CYCLES_PER_SECOND;
+		return active;
+	}
+	bool Shown() { return Alive() && Age() < 26 && Age() % 10 < 6; }  // on 6 cycles, off 4: three times
 } Flash;
+
+IntColor RGBOfTarget(TargetColor color)
+{
+	switch (color) {
+		case TargetColor::Enemy: return Video.MapRGB(TheScreen->format, 255, 48, 32);
+		case TargetColor::Own: return Video.MapRGB(TheScreen->format, 190, 255, 40);
+		default: return Video.MapRGB(TheScreen->format, 255, 200, 32);
+	}
+}
 }
 bool NewTargetMark;
 
 void MarkTargetUnit(const CUnit &unit)
 {
 	const bool resource = unit.Type->GivesResource && unit.Player->Index == PlayerNumNeutral;
-	const IntColor color = ThisPlayer->IsEnemy(unit) ? Video.MapRGB(TheScreen->format, 255, 48, 32)
-	                     : resource || !ThisPlayer->IsTeamed(unit) ? Video.MapRGB(TheScreen->format, 255, 200, 32)
-	                     : Video.MapRGB(TheScreen->format, 190, 255, 40);
+	const TargetColor color = ThisPlayer->IsEnemy(unit) ? TargetColor::Enemy
+	                        : resource || !ThisPlayer->IsTeamed(unit) ? TargetColor::Resource : TargetColor::Own;
 	Flash = {UnitNumber(unit), Vec2i{-1, -1}, color, GameCycle, true};
 	NewTargetMark = UsesGroundMarks();
 }
 
 void MarkTargetTile(const Vec2i &pos)
 {
-	Flash = {-1, pos, Video.MapRGB(TheScreen->format, 255, 200, 32), GameCycle, true};
+	Flash = {-1, pos, TargetColor::Resource, GameCycle, true};
 	NewTargetMark = UsesGroundMarks();
+}
+
+void ClearTargetMark()
+{
+	Flash = {};
+}
+
+bool TargetMarkShown()
+{
+	return Flash.Shown();
 }
 
 /// An ellipse on the ground, twice as wide as high
@@ -242,12 +268,12 @@ static std::vector<PixelPos> GroundEllipse(const PixelPos &centre, float rx)
 /// A flashing tile (a tree). Drawn over the pictures: inside a forest the trees in front would hide it.
 void DrawIsoTargetTile(const CViewport &vp)
 {
-	if (!UsesGroundMarks() || Flash.slot != -1 || !Flash.Shown() || !Map.Info.IsPointOnMap(Flash.tile)) {
+	if (!Flash.Shown() || !UsesGroundMarks() || Flash.slot != -1 || !Map.Info.IsPointOnMap(Flash.tile)) {
 		return;
 	}
 	const float scale = Projection::DiamondHeight(Projection::CurrentWorldScale) / float(PixelTileSize.y);
 	const PixelPos centre = vp.MapToScreenPixelPos(Map.TilePosToMapPixelPos_Center(Flash.tile));
-	DrawGroundLine(Flash.color, GroundEllipse(centre, 22 * scale), std::max(2, static_cast<int>(3 * scale + 0.5f)));
+	DrawGroundLine(RGBOfTarget(Flash.color), GroundEllipse(centre, 22 * scale), std::max(2, static_cast<int>(3 * scale + 0.5f)));
 }
 
 /**
@@ -262,10 +288,9 @@ void DrawIsoGroundMark(const CViewport &vp, const CUnit &unit)
 	}
 	// The target of an order: flashes in its own colour. For the next seconds the game's slow blink of a unit
 	// that is not selected is not drawn, it would repeat the flash in another way.
-	const bool target = Flash.active && Flash.slot == UnitNumber(unit) && GameCycle >= Flash.start
-	                    && Flash.Age() < 5 * CYCLES_PER_SECOND;
+	const bool target = Flash.Alive() && Flash.slot == UnitNumber(unit);
 	if (target && Flash.Shown()) {
-		color = Flash.color;
+		color = RGBOfTarget(Flash.color);
 	} else if ((target && !unit.Selected && !unit.TeamSelected) || DrawSelection == DrawSelectionNone
 	           || !SelectionColour(unit, color)) {
 		return;
