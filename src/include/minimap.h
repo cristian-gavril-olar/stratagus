@@ -35,6 +35,8 @@
 #include "color.h"
 #include "vec2i.h"
 
+#include <vector>
+
 class CViewport;
 
 struct SDL_Surface;
@@ -64,14 +66,34 @@ public:
 	void Update();
 	void Create();
 	void Destroy();
-	void Draw() const;
-	void DrawViewportArea(const CViewport &viewport, int alpha) const;
+	void Draw();
+	void DrawViewportArea(const CViewport &viewport, int alpha);
 	void AddEvent(const Vec2i &pos, IntColor color);
 
 	Vec2i ScreenToTilePos(const PixelPos &screenPos) const;
 	PixelPos TilePosToScreenPos(const Vec2i &tilePos) const;
 
 	bool Contains(const PixelPos &screenPos) const;
+
+private:
+	// Iso view: the map is a 2:1 diamond, its north-west corner at the top, as large as fits in W x H.
+	struct IsoFit
+	{
+		int width;  /// of the diamond in pixels; its height is half of this
+		int tiles;  /// map width + map height
+		int left;   /// screen x of the diamond's left corner
+		int top;    /// screen y of its top corner
+	};
+	bool IsoActive() const;
+	void RemakeIfStale(); /// after a change of view or size in a running game
+	IsoFit GetIsoFit() const;
+	Vec2i IsoTileAt(const PixelPos &screenPos) const; /// unclamped: outside the map off the diamond
+	void CreateIsoLookup();
+	void UpdateIsoTerrain(const Vec2i *onlyTile);
+	void UpdateIso(int redPhase);
+	void DrawIsoUnit(const class CUnit &unit, uint32_t color, const class CUnitType &type);
+	void DrawIsoViewportArea(const CViewport &viewport) const;
+
 public:
 	int X = 0;
 	int Y = 0;
@@ -90,6 +112,12 @@ private:
 	// *4 *2 *4/3   *1 *1/2 *1/4
 	int MinimapScaleX = 0;                  /// Minimap scale to fit into window
 	int MinimapScaleY = 0;                  /// Minimap scale to fit into window
+
+	/// What the surfaces were made for; a change of view or size remakes them
+	bool CreatedIso = false;
+	int CreatedW = 0;
+	int CreatedH = 0;
+	std::vector<int> IsoTiles; /// per surface pixel: map field index, -1 outside the diamond
 
 private:
 	struct MinimapSettings

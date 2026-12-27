@@ -546,6 +546,7 @@ set(stratagus_tests_SRCS
 	tests/stratagus/test_action_built.cpp
 	tests/stratagus/test_depend.cpp
 	tests/stratagus/test_format.cpp
+	tests/stratagus/test_iso_minimap.cpp
 	tests/stratagus/test_luacallback.cpp
 	tests/stratagus/test_missile_fire.cpp
 	tests/stratagus/test_resource_cleanup.cpp

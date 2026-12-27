@@ -91,6 +91,87 @@ int NumMinimapEvents;
 ----------------------------------------------------------------------------*/
 
 
+static int FloorDiv(int a, int b)
+{
+	return a >= 0 ? a / b : -((-a + b - 1) / b);
+}
+
+/// The colour the iso surface leaves see-through, so that the panel shows around the diamond
+static Uint32 IsoKeyColor()
+{
+	return SDL_MapRGB(MinimapSurface->format, 255, 0, 255);
+}
+
+bool CMinimap::IsoActive() const
+{
+	return Projection::CurrentViewMode == Projection::ViewMode::Iso && Map.Info.MapWidth > 0 && Map.Info.MapHeight > 0;
+}
+
+CMinimap::IsoFit CMinimap::GetIsoFit() const
+{
+	IsoFit fit;
+	fit.width = std::max(2, std::min(W, 2 * H));
+	fit.tiles = Map.Info.MapWidth + Map.Info.MapHeight;
+	fit.left = X + (W - fit.width) / 2;
+	fit.top = Y + (H - fit.width / 2) / 2;
+	return fit;
+}
+
+/// The tile that holds the centre of a pixel. Whole numbers only, so that it agrees with TilePosToScreenPos.
+Vec2i CMinimap::IsoTileAt(const PixelPos &screenPos) const
+{
+	const IsoFit fit = GetIsoFit();
+	const int across = (2 * (screenPos.x - fit.left) + 1) * fit.tiles - 2 * fit.width * Map.Info.MapHeight;
+	const int down = 2 * (2 * (screenPos.y - fit.top) + 1) * fit.tiles;
+	return Vec2i(FloorDiv(down + across, 4 * fit.width), FloorDiv(down - across, 4 * fit.width));
+}
+
+void CMinimap::CreateIsoLookup()
+{
+	IsoTiles.assign(W * H, -1);
+	for (int my = 0; my < H; ++my) {
+		for (int mx = 0; mx < W; ++mx) {
+			const Vec2i tile = IsoTileAt(PixelPos(X + mx, Y + my));
+			if (Map.Info.IsPointOnMap(tile)) {
+				IsoTiles[my * W + mx] = tile.y * Map.Info.MapWidth + tile.x;
+			}
+		}
+	}
+}
+
+/**
+**  Iso: copy terrain pixels for every pixel of the diamond, or only for those of one tile.
+*/
+void CMinimap::UpdateIsoTerrain(const Vec2i *onlyTile)
+{
+	SDL_Surface *tiles = Map.TileGraphic->getSurface();
+	const int bpp = tiles->format->BytesPerPixel;
+	const int tilepitch = tiles->w / PixelTileSize.x;
+	const int only = onlyTile ? onlyTile->y * Map.Info.MapWidth + onlyTile->x : -1;
+
+	if (bpp == 1) {
+		SDL_SetPaletteColors(MinimapTerrainSurface->format->palette, tiles->format->palette->colors, 0, 256);
+	}
+	for (int my = 0; my < H; ++my) {
+		for (int mx = 0; mx < W; ++mx) {
+			const int index = IsoTiles[my * W + mx];
+			if (index < 0 || (onlyTile && index != only)) {
+				continue;
+			}
+			int tile = onlyTile ? Map.Fields[index].playerInfo.SeenTile : 0;
+			if (!tile) {
+				tile = Map.Fields[index].getGraphicTile();
+			}
+			// the same four sample points of a tile as the square minimap
+			const int x = PixelTileSize.x * (tile % tilepitch) + 7 + (mx & 1) * 8;
+			const int y = PixelTileSize.y * (tile / tilepitch) + 6 + (my & 1) * 8;
+			memcpy(static_cast<Uint8 *>(MinimapTerrainSurface->pixels) + my * MinimapTerrainSurface->pitch + mx * bpp,
+			       static_cast<const Uint8 *>(tiles->pixels) + y * tiles->pitch + x * bpp,
+			       bpp);
+		}
+	}
+}
+
 /**
 **  Create a mini-map from the tiles of the map.
 **
@@ -144,7 +225,18 @@ void CMinimap::Create()
 	const uint32_t fogColorSolid = FogOfWar->GetFogColorSDL() | (uint32_t(0xFF) << ASHIFT);
 	SDL_FillRect(MinimapFogSurface, nullptr, fogColorSolid);
 
-	UpdateTerrain();
+	CreatedIso = IsoActive();
+	CreatedW = W;
+	CreatedH = H;
+	if (CreatedIso) {
+		SDL_SetColorKey(MinimapSurface, SDL_TRUE, IsoKeyColor());
+		SDL_FillRect(MinimapSurface, nullptr, IsoKeyColor());
+		CreateIsoLookup();
+		UpdateIsoTerrain(nullptr);
+	} else {
+		IsoTiles.clear();
+		UpdateTerrain();
+	}
 
 	NumMinimapEvents = 0;
 }
@@ -240,6 +332,10 @@ void CMinimap::UpdateXY(const Vec2i &pos)
 	if (!MinimapTerrainSurface) {
 		return;
 	}
+	if (CreatedIso) {
+		UpdateIsoTerrain(&pos);
+		return;
+	}
 
 	int scalex = MinimapScaleX * SCALE_PRECISION / MINIMAP_FAC;
 	if (scalex == 0) {
@@ -303,23 +399,18 @@ void CMinimap::UpdateXY(const Vec2i &pos)
 	}
 }
 
-/**
-**  Draw a unit on the minimap.
-*/
-static void DrawUnitOn(const CUnit &unit, int red_phase)
+static const CUnitType *UnitMinimapType(const CUnit &unit)
 {
-	const CUnitType *type;
-
 	if (Editor.Running || ReplayRevealMap || unit.IsVisible(*ThisPlayer) || unit.Player->IsRevealed()) {
-		type = unit.Type;
-	} else {
-		type = unit.Seen.Type;
-		// This will happen for radar if the unit has not been seen and we
-		// have it on radar.
-		if (!type) {
-			type = unit.Type;
-		}
+		return unit.Type;
 	}
+	// This will happen for radar if the unit has not been seen and we have it on radar.
+	return unit.Seen.Type ? unit.Seen.Type : unit.Type;
+}
+
+static Uint32 UnitMinimapColor(const CUnit &unit, const CUnitType &unitType, int red_phase)
+{
+	const CUnitType *type = &unitType;
 
 	Uint32 color;
 	if (unit.Player->Index == PlayerNumNeutral) {
@@ -336,6 +427,60 @@ static void DrawUnitOn(const CUnit &unit, int red_phase)
 	} else {
 		color = PlayerColorsRGB[GameSettings.Presets[unit.Player->Index].PlayerColor][0];
 	}
+	return color;
+}
+
+/**
+**  Iso: a unit covers the pixels of its tiles, and at least 2x2 pixels at its middle.
+*/
+void CMinimap::DrawIsoUnit(const CUnit &unit, uint32_t color, const CUnitType &type)
+{
+	const IsoFit fit = GetIsoFit();
+	const int x0 = unit.tilePos.x;
+	const int y0 = unit.tilePos.y;
+	const int tw = type.TileWidth;
+	const int th = type.TileHeight;
+	const int mapH = Map.Info.MapHeight;
+
+	SDL_Color c;
+	SDL_GetRGB(color, TheScreen->format, &c.r, &c.g, &c.b);
+	const Uint32 pixel = SDL_MapRGB(MinimapSurface->format, c.r, c.g, c.b);
+	const auto plot = [&](int mx, int my) {
+		if (mx >= 0 && my >= 0 && mx < W && my < H && IsoTiles[my * W + mx] >= 0) {
+			*reinterpret_cast<Uint32 *>(static_cast<Uint8 *>(MinimapSurface->pixels) + my * MinimapSurface->pitch + mx * 4) = pixel;
+		}
+	};
+	const int ox = fit.left - X;
+	const int oy = fit.top - Y;
+	const int left = ox + (x0 - y0 - th + mapH) * fit.width / fit.tiles;
+	const int right = ox + (x0 + tw - y0 + mapH) * fit.width / fit.tiles;
+	const int top = oy + (x0 + y0) * fit.width / (2 * fit.tiles);
+	const int bottom = oy + (x0 + y0 + tw + th) * fit.width / (2 * fit.tiles);
+	for (int my = top; my <= bottom; ++my) {
+		for (int mx = left; mx <= right; ++mx) {
+			const Vec2i tile = IsoTileAt(PixelPos(X + mx, Y + my));
+			if (tile.x >= x0 && tile.x < x0 + tw && tile.y >= y0 && tile.y < y0 + th) {
+				plot(mx, my);
+			}
+		}
+	}
+	const int cx = (left + right) / 2;
+	const int cy = (top + bottom) / 2;
+	for (int my = cy - 1; my <= cy; ++my) {
+		for (int mx = cx - 1; mx <= cx; ++mx) {
+			plot(mx, my);
+		}
+	}
+}
+
+/**
+**  Draw a unit on the minimap.
+*/
+static void DrawUnitOn(const CUnit &unit, int red_phase)
+{
+	const CUnitType *type = UnitMinimapType(unit);
+
+	const Uint32 color = UnitMinimapColor(unit, *type, red_phase);
 
 	int mx = 1 + UI.Minimap.XOffset + Map2MinimapX[unit.tilePos.x];
 	int my = 1 + UI.Minimap.YOffset + Map2MinimapY[unit.tilePos.y];
@@ -365,6 +510,19 @@ static void DrawUnitOn(const CUnit &unit, int red_phase)
 }
 
 /**
+**  A change of view or of size in a running game: remake the surfaces and the scale, before anything draws with them.
+*/
+void CMinimap::RemakeIfStale()
+{
+	if (!MinimapSurface || (CreatedIso == IsoActive() && CreatedW == W && CreatedH == H)) {
+		return;
+	}
+	Destroy();
+	Create(); // also drops the event circles, whose places belong to the old mapping
+	Update();
+}
+
+/**
 **  Update the minimap with the current game information
 */
 void CMinimap::Update()
@@ -374,6 +532,12 @@ void CMinimap::Update()
 	int red_phase_changed = red_phase != (int)((FrameCounter / CYCLES_PER_SECOND) & 1);
 	if (red_phase_changed) {
 		red_phase = !red_phase;
+	}
+
+	RemakeIfStale();
+	if (CreatedIso) {
+		UpdateIso(red_phase);
+		return;
 	}
 
 	// Clear Minimap background if not transparent
@@ -420,6 +584,50 @@ void CMinimap::Update()
 }
 
 /**
+**  Iso: terrain, fog and units on the diamond; everything around it stays see-through.
+*/
+void CMinimap::UpdateIso(int redPhase)
+{
+	SDL_FillRect(MinimapSurface, nullptr, SDL_MapRGB(MinimapSurface->format, 0, 0, 0));
+	if (WithTerrain) {
+		SDL_BlitSurface(MinimapTerrainSurface, nullptr, MinimapSurface, nullptr);
+	}
+	if (!ReplayRevealMap) {
+		const uint32_t fogColorSDL = FogOfWar->GetFogColorSDL();
+		uint32_t *const minimapFog = static_cast<uint32_t *>(MinimapFogSurface->pixels);
+		for (int index = 0; index < W * H; ++index) {
+			const int field = IsoTiles[index];
+			if (field < 0) {
+				minimapFog[index] = fogColorSDL;
+				continue;
+			}
+			const uint8_t vis = FogOfWar->GetVisibilityForTile(Vec2i(field % Map.Info.MapWidth, field / Map.Info.MapWidth));
+			const uint32_t fogAlpha = vis == 0 ? (GameSettings.RevealMap != MapRevealModes::cHidden ? Settings.FogRevealedOpacity : Settings.FogUnseenOpacity)
+			                        : vis == 1 ? Settings.FogExploredOpacity
+			                                   : Settings.FogVisibleOpacity;
+			minimapFog[index] = fogColorSDL | (fogAlpha << ASHIFT);
+		}
+		const SDL_Rect fogRect {0, 0, W, H};
+		BlitSurfaceAlphaBlending_32bpp(MinimapFogSurface, &fogRect, MinimapSurface, &fogRect);
+	}
+	const Uint32 key = IsoKeyColor();
+	for (int my = 0; my < H; ++my) {
+		Uint32 *row = reinterpret_cast<Uint32 *>(static_cast<Uint8 *>(MinimapSurface->pixels) + my * MinimapSurface->pitch);
+		for (int mx = 0; mx < W; ++mx) {
+			if (IsoTiles[my * W + mx] < 0) {
+				row[mx] = key;
+			}
+		}
+	}
+	for (const CUnit *unit : UnitManager->GetUnits()) {
+		if (unit->IsVisibleOnMinimap() && !unit->Removed && !unit->Type->BoolFlag[REVEALER_INDEX].value) {
+			const CUnitType *type = UnitMinimapType(*unit);
+			DrawIsoUnit(*unit, UnitMinimapColor(*unit, *type, redPhase), *type);
+		}
+	}
+}
+
+/**
 **  Draw the minimap events
 */
 static void DrawEvents()
@@ -441,8 +649,9 @@ static void DrawEvents()
 /**
 **  Draw the minimap on the screen
 */
-void CMinimap::Draw() const
+void CMinimap::Draw()
 {
+	RemakeIfStale();
 	SDL_Rect drect = {Sint16(X), Sint16(Y), 0, 0};
 	SDL_BlitSurface(MinimapSurface, nullptr, TheScreen, &drect);
 
@@ -458,6 +667,11 @@ void CMinimap::Draw() const
 */
 Vec2i CMinimap::ScreenToTilePos(const PixelPos &screenPos) const
 {
+	if (IsoActive()) {
+		Vec2i tile = IsoTileAt(screenPos);
+		Map.Clamp(tile);
+		return tile;
+	}
 	Vec2i tilePos((((screenPos.x - X - XOffset) * MINIMAP_FAC) / MinimapScaleX),
 				  (((screenPos.y - Y - YOffset) * MINIMAP_FAC) / MinimapScaleY));
 
@@ -474,6 +688,23 @@ Vec2i CMinimap::ScreenToTilePos(const PixelPos &screenPos) const
 */
 PixelPos CMinimap::TilePosToScreenPos(const Vec2i &tilePos) const
 {
+	if (IsoActive()) {
+		const IsoFit fit = GetIsoFit();
+		const PixelPos middle(fit.left + (tilePos.x - tilePos.y + Map.Info.MapHeight) * fit.width / fit.tiles,
+		                      fit.top + (tilePos.x + tilePos.y + 1) * fit.width / (2 * fit.tiles));
+		// the pixel nearest the tile's middle whose own centre lies in the tile; a tile too small for one keeps the middle
+		for (int reach = 0; reach <= 2; ++reach) {
+			for (int dy = -reach; dy <= reach; ++dy) {
+				for (int dx = -reach; dx <= reach; ++dx) {
+					const PixelPos at(middle.x + dx, middle.y + dy);
+					if (IsoTileAt(at) == tilePos) {
+						return at;
+					}
+				}
+			}
+		}
+		return middle;
+	}
 	const PixelPos screenPos(X + XOffset + (tilePos.x * MinimapScaleX) / MINIMAP_FAC,
 							 Y + YOffset + (tilePos.y * MinimapScaleY) / MINIMAP_FAC);
 	return screenPos;
@@ -500,31 +731,45 @@ void CMinimap::Destroy()
 	}
 	Minimap2MapX.clear();
 	Minimap2MapY.clear();
+	IsoTiles.clear();
+}
+
+/**
+**  Iso: the minimap is turned like the screen, so the view is an upright rectangle. Only its part on the diamond.
+*/
+void CMinimap::DrawIsoViewportArea(const CViewport &viewport) const
+{
+	const IsoFit fit = GetIsoFit();
+	const auto place = [&](const PixelPos &screen) {
+		const PixelPos p = viewport.ScreenToMapPixelPos(screen); // square map pixels, 32 to a tile
+		return PixelPos(fit.left + (p.x - p.y + Map.Info.MapHeight * PixelTileSize.y) * fit.width / (fit.tiles * PixelTileSize.x),
+		                fit.top + (p.x + p.y) * fit.width / (2 * fit.tiles * PixelTileSize.x));
+	};
+	const PixelPos a = place(viewport.TopLeftPos);
+	const PixelPos b = place(viewport.BottomRightPos);
+	const auto plot = [&](int x, int y) {
+		if (Contains(PixelPos(x, y))) {
+			Video.DrawPixelClip(UI.ViewportCursorColor, x, y);
+		}
+	};
+	for (int x = a.x; x <= b.x; ++x) {
+		plot(x, a.y);
+		plot(x, b.y);
+	}
+	for (int y = a.y + 1; y < b.y; ++y) {
+		plot(a.x, y);
+		plot(b.x, y);
+	}
 }
 
 /**
 **  Draw viewport area contour.
 */
-void CMinimap::DrawViewportArea(const CViewport &viewport, int alpha) const
+void CMinimap::DrawViewportArea(const CViewport &viewport, int alpha)
 {
-	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
-		// R12 (Iso): the viewport is a diamond-shaped area in map space. Draw its four corners, converted from the
-		// screen to the map and then to the square minimap. The minimap itself stays square.
-		const PixelPos corners[4] = {viewport.TopLeftPos, PixelPos(viewport.BottomRightPos.x, viewport.TopLeftPos.y),
-		                             viewport.BottomRightPos, PixelPos(viewport.TopLeftPos.x, viewport.BottomRightPos.y)};
-		PixelPos m[4];
-		for (int i = 0; i < 4; ++i) {
-			// to the map pixel, not the whole tile, so the outline has the right size at every scale
-			const PixelPos p = viewport.ScreenToMapPixelPos(corners[i]);
-			m[i] = PixelPos(X + XOffset + p.x * MinimapScaleX / (MINIMAP_FAC * PixelTileSize.x),
-			                Y + YOffset + p.y * MinimapScaleY / (MINIMAP_FAC * PixelTileSize.y));
-		}
-		PushClipping();
-		SetClipping(X, Y, X + W - 1, Y + H - 1); // a view over the map edge must not draw over the interface
-		for (int i = 0; i < 4; ++i) {
-			Video.DrawLineClip(UI.ViewportCursorColor, m[i], m[(i + 1) % 4]);
-		}
-		PopClipping();
+	RemakeIfStale(); // the scale below must belong to the current size
+	if (IsoActive()) {
+		DrawIsoViewportArea(viewport);
 		return;
 	}
 	// Determine and save region below minimap cursor
@@ -554,8 +799,10 @@ void CMinimap::AddEvent(const Vec2i &pos, Uint32 color)
 
 bool CMinimap::Contains(const PixelPos &screenPos) const
 {
-	return this->X <= screenPos.x && screenPos.x < this->X + this->W
-		   && this->Y <= screenPos.y && screenPos.y < this->Y + this->H;
+	const bool inBox = this->X <= screenPos.x && screenPos.x < this->X + this->W
+	                && this->Y <= screenPos.y && screenPos.y < this->Y + this->H;
+	// Iso: the corners around the diamond are not the minimap
+	return inBox && (!IsoActive() || Map.Info.IsPointOnMap(IsoTileAt(screenPos)));
 }
 
 //@}
