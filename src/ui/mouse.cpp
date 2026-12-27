@@ -49,6 +49,7 @@
 #include "missile.h"
 #include "network.h"
 #include "player.h"
+#include "projection.h"
 #include "sound.h"
 #include "spells.h"
 #include "stratagus.h"
@@ -981,7 +982,10 @@ static void MouseScrollMap(const PixelPos &pos)
 	const int speed = (KeyModifiers & ModifierControl) ? UI.MouseScrollSpeedControl : UI.MouseScrollSpeedDefault;
 	const PixelDiff diff(pos - CursorStartScreenPos);
 
-	UI.MouseViewport->Set(UI.MouseViewport->MapPos, UI.MouseViewport->Offset + speed * diff);
+	const PixelDiff screenStep(speed * diff);
+	const Projection::MapPixel step = Projection::ScreenDeltaToMap(Projection::CurrentViewMode, Projection::CurrentWorldScale,
+	                                                               Projection::ScreenPixel{screenStep.x, screenStep.y});
+	UI.MouseViewport->Set(UI.MouseViewport->MapPos, UI.MouseViewport->Offset + PixelDiff(step.x, step.y));
 	UI.MouseWarpPos = CursorStartScreenPos;
 }
 

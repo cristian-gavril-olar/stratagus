@@ -611,3 +611,45 @@ TEST_CASE("R7: corpse under a hall, flyer over it; the same order for shuffled i
 	CHECK(c[1].number == 9);
 }
 
+
+TEST_CASE("R5: Iso camera limits let every map corner reach the screen centre, at each scale")
+{
+	using Projection::MapPixel;
+	const MapPixel mapSize{64 * 32, 64 * 32};
+	for (const auto scale : {Projection::WorldScale::X1, Projection::WorldScale::X1_5, Projection::WorldScale::X2}) {
+		for (const auto view : {Projection::ScreenPixel{1920, 900}, Projection::ScreenPixel{1280, 440}}) {
+			const MapPixel half = Projection::ScreenToMap(Projection::ViewMode::Iso, scale, {view.x / 2, view.y / 2});
+			// four corners and a spread of 20 jump targets
+			std::vector<MapPixel> targets = {{0, 0}, {mapSize.x - 1, 0}, {0, mapSize.y - 1}, {mapSize.x - 1, mapSize.y - 1}};
+			for (int i = 0; i < 20; ++i) {
+				targets.push_back({(i * 397) % mapSize.x, (i * 911 + 13) % mapSize.y});
+			}
+			for (const MapPixel &t : targets) {
+				const MapPixel o = Projection::ClampCameraOrigin({t.x - half.x, t.y - half.y}, half, mapSize);
+				CHECK(o.x + half.x == t.x);
+				CHECK(o.y + half.y == t.y);
+			}
+			// a point off the map is pulled to the nearest map edge
+			const MapPixel o = Projection::ClampCameraOrigin({-100000, 100000}, half, mapSize);
+			CHECK(o.x + half.x == 0);
+			CHECK(o.y + half.y == mapSize.y - 1);
+		}
+	}
+}
+
+TEST_CASE("R5: a screen scroll and its reverse move the map by exactly opposite amounts")
+{
+	for (const auto scale : {Projection::WorldScale::X1, Projection::WorldScale::X1_5, Projection::WorldScale::X2}) {
+		for (int dx = -97; dx <= 97; dx += 13) {
+			for (int dy = -97; dy <= 97; dy += 11) {
+				const auto a = Projection::ScreenDeltaToMap(Projection::ViewMode::Iso, scale, {dx, dy});
+				const auto b = Projection::ScreenDeltaToMap(Projection::ViewMode::Iso, scale, {-dx, -dy});
+				CHECK(a.x == -b.x);
+				CHECK(a.y == -b.y);
+			}
+		}
+		const auto c = Projection::ScreenDeltaToMap(Projection::ViewMode::Classic, scale, {7, -9});
+		CHECK(c.x == 7);
+		CHECK(c.y == -9);
+	}
+}

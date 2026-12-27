@@ -275,11 +275,14 @@ static void DrawBuildingCursor()
 	}
 
 	const int mask = CursorBuilding->MovementMask;
+	Vec2i viewMin;
+	Vec2i viewMax;
+	vp.GetTileBounds(viewMin, viewMax);
 	int h = CursorBuilding->TileHeight;
 	// reduce to view limits
-	h = std::min(h, vp.MapPos.y + vp.MapHeight - mpos.y);
+	h = std::min(h, viewMax.y + 1 - mpos.y);
 	int w0 = CursorBuilding->TileWidth;
-	w0 = std::min(w0, vp.MapPos.x + vp.MapWidth - mpos.x);
+	w0 = std::min(w0, viewMax.x + 1 - mpos.x);
 
 	while (h--) {
 		int w = w0;

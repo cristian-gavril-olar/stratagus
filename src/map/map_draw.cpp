@@ -93,13 +93,37 @@ bool CViewport::AnyMapAreaVisibleInViewport(const Vec2i &boxmin, const Vec2i &bo
 {
 	Assert(boxmin.x <= boxmax.x && boxmin.y <= boxmax.y);
 
-	if (boxmax.x < this->MapPos.x
-		|| boxmax.y < this->MapPos.y
-		|| boxmin.x >= this->MapPos.x + this->MapWidth
-		|| boxmin.y >= this->MapPos.y + this->MapHeight) {
+	Vec2i viewMin;
+	Vec2i viewMax;
+	this->GetTileBounds(viewMin, viewMax);
+	if (boxmax.x < viewMin.x || boxmax.y < viewMin.y || boxmin.x > viewMax.x || boxmin.y > viewMax.y) {
 		return false;
 	}
 	return true;
+}
+
+/// The range of tiles the view can touch (inclusive). Iso: the box around the four unprojected screen corners.
+void CViewport::GetTileBounds(Vec2i &tileMin, Vec2i &tileMax) const
+{
+	if (Projection::CurrentViewMode != Projection::ViewMode::Iso) {
+		tileMin = this->MapPos;
+		tileMax = this->MapPos + Vec2i(this->MapWidth - 1, this->MapHeight - 1);
+		return;
+	}
+	const PixelPos corners[4] = {this->TopLeftPos, PixelPos(this->BottomRightPos.x, this->TopLeftPos.y),
+	                             PixelPos(this->TopLeftPos.x, this->BottomRightPos.y), this->BottomRightPos};
+	int minX = 1 << 30, minY = 1 << 30, maxX = -(1 << 30), maxY = -(1 << 30);
+	for (const PixelPos &c : corners) {
+		const PixelPos m = this->ScreenToMapPixelPos(c);
+		const int tx = Projection::TileOfMap(Projection::ViewMode::Iso, m.x);
+		const int ty = Projection::TileOfMap(Projection::ViewMode::Iso, m.y);
+		minX = std::min(minX, tx);
+		minY = std::min(minY, ty);
+		maxX = std::max(maxX, tx);
+		maxY = std::max(maxY, ty);
+	}
+	tileMin = Vec2i(minX, minY);
+	tileMax = Vec2i(maxX, maxY);
 }
 
 bool CViewport::IsAreaVisibleInViewport(const PixelPos &areaScreenPos, 
@@ -195,12 +219,23 @@ void CViewport::Set(const PixelPos &mapPos)
 	int x = mapPos.x;
 	int y = mapPos.y;
 
-	x = std::max(x, -UI.MapArea.ScrollPaddingLeft);
-	y = std::max(y, -UI.MapArea.ScrollPaddingTop);
-
 	const PixelSize pixelSize = this->GetPixelSize();
-	x = std::min(x, Map.Info.MapWidth * PixelTileSize.x - (pixelSize.x) - 1 + UI.MapArea.ScrollPaddingRight);
-	y = std::min(y, Map.Info.MapHeight * PixelTileSize.y - (pixelSize.y) - 1 + UI.MapArea.ScrollPaddingBottom);
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		// R5: mapPos is the map point at the top-left screen corner, usually off the map. Limit the point at the centre.
+		const Projection::MapPixel half = Projection::ScreenToMap(Projection::ViewMode::Iso, Projection::CurrentWorldScale,
+		                                                          Projection::ScreenPixel{pixelSize.x / 2, pixelSize.y / 2});
+		const Projection::MapPixel origin = Projection::ClampCameraOrigin(
+			Projection::MapPixel{x, y}, half,
+			Projection::MapPixel{Map.Info.MapWidth * PixelTileSize.x, Map.Info.MapHeight * PixelTileSize.y});
+		x = origin.x;
+		y = origin.y;
+	} else {
+		x = std::max(x, -UI.MapArea.ScrollPaddingLeft);
+		y = std::max(y, -UI.MapArea.ScrollPaddingTop);
+
+		x = std::min(x, Map.Info.MapWidth * PixelTileSize.x - (pixelSize.x) - 1 + UI.MapArea.ScrollPaddingRight);
+		y = std::min(y, Map.Info.MapHeight * PixelTileSize.y - (pixelSize.y) - 1 + UI.MapArea.ScrollPaddingBottom);
+	}
 
 	this->MapPos.x = x / PixelTileSize.x;
 	if (x < 0 && x % PixelTileSize.x) {

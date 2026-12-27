@@ -158,6 +158,22 @@ MapPixel ScreenToMap(ViewMode mode, WorldScale scale, ScreenPixel s)
 }
 
 
+MapPixel ScreenDeltaToMap(ViewMode mode, WorldScale scale, ScreenPixel delta)
+{
+	if (mode == ViewMode::Classic) {
+		return MapPixel{delta.x, delta.y};
+	}
+	const int H = DiamondHeight(scale);
+	return MapPixel{16 * (2 * delta.y + delta.x) / H, 16 * (2 * delta.y - delta.x) / H};
+}
+
+MapPixel ClampCameraOrigin(MapPixel origin, MapPixel half, MapPixel mapSize)
+{
+	const int cx = std::clamp(origin.x + half.x, 0, mapSize.x - 1);
+	const int cy = std::clamp(origin.y + half.y, 0, mapSize.y - 1);
+	return MapPixel{cx - half.x, cy - half.y};
+}
+
 int FootprintOrder(const Footprint &a, const Footprint &b)
 {
 	const bool aBeforeX = a.x1 <= b.x0;

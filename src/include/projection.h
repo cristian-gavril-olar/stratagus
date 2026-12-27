@@ -217,6 +217,15 @@ MapPixel ScreenToMap(ViewMode mode, ScreenPixel s);
 ScreenPixel MapToScreen(ViewMode mode, WorldScale scale, MapPixel p);
 MapPixel ScreenToMap(ViewMode mode, WorldScale scale, ScreenPixel s);
 
+/// R5: a screen-space movement (scroll, drag) as a map-space movement. Classic: identity. Iso: the linear part of the
+/// inverse, truncated towards zero, so moving by -delta is exactly the opposite of moving by delta.
+MapPixel ScreenDeltaToMap(ViewMode mode, WorldScale scale, ScreenPixel delta);
+
+/// R5 (Iso camera limits): origin is the map pixel at the view's top-left screen corner, half is ScreenToMap of the half
+/// view size, so origin + half is the map point at the screen centre. That point is kept on the map (mapSize in map
+/// pixels), which lets every corner of the map reach the centre of the screen.
+MapPixel ClampCameraOrigin(MapPixel origin, MapPixel half, MapPixel mapSize);
+
 /// Tile index of a map pixel coordinate.
 /// Classic: truncating division, exactly like CMap::MapPixelPosToTilePos (C++ integer '/').
 /// Iso: floor division by TilePixels, so negative coordinates land in the tile below/left of 0.

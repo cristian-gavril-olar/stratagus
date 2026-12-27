@@ -102,6 +102,8 @@ public:
 	/// Check if any part of an area is visible in viewport
 	bool AnyMapAreaVisibleInViewport(const Vec2i &boxmin, const Vec2i &boxmax) const;
 	bool IsAreaVisibleInViewport(const PixelPos &areaScreenPos, const PixelSize &areaSize) const;
+	/// The range of tiles the view can touch, inclusive (may lie partly off the map).
+	void GetTileBounds(Vec2i &tileMin, Vec2i &tileMax) const;
 
 	bool Contains(const PixelPos &screenPos) const;
 
