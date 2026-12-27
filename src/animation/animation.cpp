@@ -358,10 +358,53 @@ int ParseAnimInt(const CUnit &unit, const std::string_view s)
 **
 **  @return       The flags of the current script step.
 */
+/**
+**  A unit type without steps for what it is doing (a script left the table out):
+**  say so once per unit type and animation.
+*/
+static void WarnEmptyAnimation(const CUnit &unit, const std::vector<std::unique_ptr<CAnimation>> *anim)
+{
+	static std::set<std::pair<const CUnitType *, const void *>> warned;
+	if (!warned.emplace(unit.Type, anim).second) {
+		return;
+	}
+	std::string name = "unnamed";
+	if (const CAnimations *all = unit.Type->Animations) {
+		const std::pair<const std::vector<std::unique_ptr<CAnimation>> *, const char *> named[] = {
+			{&all->Still, "Still"}, {&all->Move, "Move"}, {&all->Attack, "Attack"}, {&all->RangedAttack, "RangedAttack"},
+			{&all->SpellCast, "SpellCast"}, {&all->Repair, "Repair"}, {&all->Train, "Train"}, {&all->Research, "Research"},
+			{&all->Upgrade, "Upgrade"}, {&all->Build, "Build"}};
+		for (const auto &[steps, ident] : named) {
+			if (steps == anim) {
+				name = ident;
+			}
+		}
+		for (int i = 0; i < MaxCosts; ++i) {
+			if (&all->Harvest[i] == anim) {
+				name = "Harvest";
+			}
+		}
+	}
+	ErrorPrint("Unit type '%s' has no steps in its '%s' animation; the unit stands still\n",
+	           unit.Type->Ident.c_str(),
+	           name.c_str());
+}
+
 int UnitShowAnimationScaled(CUnit &unit, const std::vector<std::unique_ptr<CAnimation>> *anim, int scale)
 {
+	// An animation without steps: stand still for this cycle. The previous animation is dropped, so that
+	// nothing reads an empty list and an unbreakable state cannot be left behind.
+	if (anim && anim->empty()) {
+		WarnEmptyAnimation(unit, anim);
+		unit.Anim.CurrAnim = nullptr;
+		unit.Anim.Anim = 0;
+		unit.Anim.Wait = 0;
+		unit.Anim.Unbreakable = false;
+		return 0;
+	}
+
 	// Changing animations
-	if (anim && !anim->empty() && unit.Anim.CurrAnim != anim) {
+	if (anim && unit.Anim.CurrAnim != anim) {
 		// Assert fails when transforming unit (upgrade-to).
 		Assert(!unit.Anim.Unbreakable || unit.Waiting);
 		unit.Anim.CurrAnim = anim;
