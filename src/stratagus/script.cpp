@@ -48,6 +48,7 @@
 #include "ui.h"
 #include "unit.h"
 #include "unit_manager.h"
+#include "fow.h"
 
 #include <optional>
 #include <set>
@@ -379,6 +380,17 @@ static int CclUnitScreenForTest(lua_State *l)
 		return 6;
 	}
 	return 0;
+}
+
+// R7 test hook only (read-only): the fog state of a tile for ThisPlayer: returns explored and visible flags (0 or 1 each).
+static int CclFogStateForTest(lua_State *l)
+{
+	const int x = LuaToNumber(l, 1);
+	const int y = LuaToNumber(l, 2);
+	const uint8_t vis = FogOfWar->GetVisibilityForTile(Vec2i(x, y));
+	lua_pushinteger(l, (vis & CFogOfWar::VisionType::cExplored) ? 1 : 0);
+	lua_pushinteger(l, (vis & CFogOfWar::VisionType::cVisible) ? 1 : 0);
+	return 2;
 }
 
 // R3: the view mode as a validated name for the saved setting. Unlike the test hook, these are part of the game's API.
@@ -2828,6 +2840,7 @@ void ScriptRegister()
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
 	lua_register(Lua, "SetViewModeForTest", CclSetViewModeForTest);
 	lua_register(Lua, "GetViewMode", CclGetViewMode);
+	lua_register(Lua, "FogStateForTest", CclFogStateForTest);
 	lua_register(Lua, "UnitScreenForTest", CclUnitScreenForTest);
 	lua_register(Lua, "SetViewMode", CclSetViewMode);
 	lua_register(Lua, "PickTileForTest", CclPickTileForTest);
