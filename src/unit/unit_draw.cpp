@@ -950,10 +950,8 @@ void CUnit::Draw(const CViewport &vp) const
 			cframe = nullptr;
 		}
 	} else {
-		screenPos = vp.TilePosToScreen_TopLeft(this->Seen.tilePos);
-
-		screenPos.x += this->Seen.IX;
-		screenPos.y += this->Seen.IY;
+		// R6: the remembered sub-tile offset (IX, IY) is map space. Project it with the tile, never add it to the screen.
+		screenPos = vp.MapToScreenPixelPos(Map.TilePosToMapPixelPos_TopLeft(this->Seen.tilePos) + PixelDiff(this->Seen.IX, this->Seen.IY));
 		frame = this->Seen.Frame;
 		type = this->Seen.Type;
 		constructed = this->Seen.Constructed;
