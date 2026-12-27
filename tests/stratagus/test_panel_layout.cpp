@@ -36,3 +36,42 @@ TEST_CASE("panel layout: smooth scaling keeps the colour next to transparent pix
 	SDL_FreeSurface(result);
 	SDL_FreeSurface(source);
 }
+
+namespace {
+SDL_Surface *Indexed()
+{
+	SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, 4, 4, 8, SDL_PIXELFORMAT_INDEX8);
+	SDL_Color colors[3] = {{0, 0, 0, 255}, {200, 0, 0, 255}, {0, 200, 0, 255}};
+	SDL_SetPaletteColors(surface->format->palette, colors, 0, 3);
+	return surface;
+}
+}
+
+TEST_CASE("panel layout: the scaled icons are found by their pixels, not by address or palette")
+{
+	ScaledFrameCache cache;
+	SDL_Surface *icon = Indexed();
+	const SDL_Rect whole{0, 0, 4, 4};
+	SDL_FillRect(icon, nullptr, 1);
+	const Uint32 red = *static_cast<Uint32 *>(cache.Get(icon, whole, {2, 2})->pixels);
+	// another picture at the same address with the same palette
+	SDL_FillRect(icon, nullptr, 2);
+	const Uint32 green = *static_cast<Uint32 *>(cache.Get(icon, whole, {2, 2})->pixels);
+	CHECK(red != green);
+	CHECK(cache.Size() == 2);
+	// a palette entry that no pixel uses (colour cycling elsewhere) makes nothing new
+	SDL_Color blue{0, 0, 200, 255};
+	SDL_SetPaletteColors(icon->format->palette, &blue, 1, 1);
+	cache.Get(icon, whole, {2, 2});
+	CHECK(cache.Size() == 2);
+	// one that is used does
+	SDL_SetPaletteColors(icon->format->palette, &blue, 2, 1);
+	cache.Get(icon, whole, {2, 2});
+	CHECK(cache.Size() == 3);
+	// the limit holds
+	for (int i = 1; i < 2 * static_cast<int>(ScaledFrameCache::Limit); ++i) {
+		cache.Get(icon, whole, {i % 700 + 1, i / 700 + 1});
+		REQUIRE(cache.Size() <= ScaledFrameCache::Limit);
+	}
+	SDL_FreeSurface(icon);
+}

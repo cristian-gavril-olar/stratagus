@@ -46,6 +46,8 @@
 #include "iso_overlay.h"
 #include "parameters.h"
 #include "stratagus.h"
+
+#include "panel_layout.h"
 #include "projection.h"
 #include "actions.h"
 #include "translate.h"
@@ -341,6 +343,15 @@ static int CclHoverForTest(lua_State *l)
 	HandleMouseMove(PixelPos(LuaToNumber(l, 1), LuaToNumber(l, 2)));
 	lua_pushinteger(l, ButtonAreaUnderCursor == ButtonArea::Button ? ButtonUnderCursor : -1);
 	return 1;
+}
+
+// A7.4 test hook only (read-only): entries of the scaled icon cache, draws, and the milliseconds they took
+static int CclScaledIconStatsForTest(lua_State *l)
+{
+	lua_pushinteger(l, ScaledIconStats.entries);
+	lua_pushinteger(l, ScaledIconStats.calls);
+	lua_pushnumber(l, 1000.0 * ScaledIconStats.ticks / SDL_GetPerformanceFrequency());
+	return 3;
 }
 
 // R10 test hook only (read-only): the pointer position the game has, for checking that input arrives.
@@ -3110,6 +3121,7 @@ void ScriptRegister()
 	lua_register(Lua, "ScrollForTest", CclScrollForTest);
 	lua_register(Lua, "CursorForTest", CclCursorForTest);
 	lua_register(Lua, "HoverForTest", CclHoverForTest);
+	lua_register(Lua, "ScaledIconStatsForTest", CclScaledIconStatsForTest);
 	lua_register(Lua, "SetNoOutlineForTest", CclSetNoOutlineForTest);
 	lua_register(Lua, "SetDarkOutlineForTest", CclSetDarkOutlineForTest);
 	lua_register(Lua, "DefineIsoGround", CclDefineIsoGround);

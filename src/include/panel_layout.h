@@ -8,7 +8,10 @@
 
 #include <SDL.h>
 
+#include <cstdint>
 #include <functional>
+#include <map>
+#include <memory>
 #include <optional>
 #include <string>
 
@@ -38,5 +41,31 @@ PixelPos AnchoredPopupPos(const PixelPos &anchor, const PixelSize &popup, const 
 
 /// a new 32 bit picture of the part @p from of @p source, smoothly scaled to @p size
 SDL_Surface *ScaleSurfaceSmooth(SDL_Surface *source, const SDL_Rect &from, const PixelSize &size);
+
+/// Scaled copies of pictures, found again by what is IN them: a new map may put another picture at the same
+/// address, and colour cycling changes palettes while the game runs.
+class ScaledFrameCache
+{
+public:
+	static constexpr size_t Limit = 512; /// more entries than this: start over
+
+	/// the part @p from of @p source scaled to @p size; the surface belongs to the cache
+	SDL_Surface *Get(SDL_Surface *source, const SDL_Rect &from, const PixelSize &size);
+	size_t Size() const { return entries.size(); }
+
+	/// what the key is made of: the colours of the pixels as drawn, and both sizes
+	static uint64_t ContentKey(SDL_Surface *source, const SDL_Rect &from, const PixelSize &size);
+
+private:
+	std::map<uint64_t, std::unique_ptr<SDL_Surface, void (*)(SDL_Surface *)>> entries;
+};
+
+/// what the scaled icons have cost so far, for the test hook
+struct ScaledIconCost {
+	size_t entries = 0;
+	uint64_t calls = 0;
+	uint64_t ticks = 0; /// SDL performance counter
+};
+extern ScaledIconCost ScaledIconStats;
 
 #endif
