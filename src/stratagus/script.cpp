@@ -296,6 +296,35 @@ static int CclSavePreferences(lua_State *l)
 **
 **  @return   0 in success, else exit.
 */
+// R10 test hook only: the tile the mouse code would pick at a screen point, via the selected viewport
+// (CViewport::ScreenToTilePos). Returns tile x, tile y, or nothing if there is no viewport.
+static int CclPickTileForTest(lua_State *l)
+{
+	const int x = LuaToNumber(l, 1);
+	const int y = LuaToNumber(l, 2);
+	if (UI.SelectedViewport == nullptr) {
+		return 0;
+	}
+	const Vec2i tile = UI.SelectedViewport->ScreenToTilePos(PixelPos(x, y));
+	lua_pushinteger(l, tile.x);
+	lua_pushinteger(l, tile.y);
+	return 2;
+}
+
+// R10 test hook only: the screen centre of a tile in the selected viewport (CViewport::TilePosToScreen_Center).
+static int CclTileScreenCenterForTest(lua_State *l)
+{
+	const int tx = LuaToNumber(l, 1);
+	const int ty = LuaToNumber(l, 2);
+	if (UI.SelectedViewport == nullptr) {
+		return 0;
+	}
+	const PixelPos c = UI.SelectedViewport->TilePosToScreen_Center(Vec2i(tx, ty));
+	lua_pushinteger(l, c.x);
+	lua_pushinteger(l, c.y);
+	return 2;
+}
+
 // R4 test hook only: SetViewModeForTest("iso") or ("classic"). The game's own scripts never call it; the default is Classic.
 static int CclSetViewModeForTest(lua_State *l)
 {
@@ -2723,6 +2752,8 @@ void ScriptRegister()
 	lua_register(Lua, "SaveScreenshotPNG", CclSaveScreenshotPNG);
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
 	lua_register(Lua, "SetViewModeForTest", CclSetViewModeForTest);
+	lua_register(Lua, "PickTileForTest", CclPickTileForTest);
+	lua_register(Lua, "TileScreenCenterForTest", CclTileScreenCenterForTest);
 	lua_register(Lua, "LoadBuffer", CclLoadBuffer);
 
 	lua_register(Lua, "DebugPrint", CclDebugPrint);
