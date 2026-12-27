@@ -157,4 +157,22 @@ MapPixel ScreenToMap(ViewMode mode, WorldScale scale, ScreenPixel s)
 	return MapPixel{FloorDiv(16 * (2 * s.y + s.x + 1), H), FloorDiv(16 * (2 * s.y - s.x + 1), H)};
 }
 
+
+int FootprintOrder(const Footprint &a, const Footprint &b)
+{
+	const bool aBeforeX = a.x1 <= b.x0;
+	const bool bBeforeX = b.x1 <= a.x0;
+	const bool aBeforeY = a.y1 <= b.y0;
+	const bool bBeforeY = b.y1 <= a.y0;
+	const bool aBehind = (aBeforeX && !bBeforeY) || (aBeforeY && !bBeforeX);
+	const bool bBehind = (bBeforeX && !aBeforeY) || (bBeforeY && !aBeforeX);
+	if (aBehind) {
+		return -1;
+	}
+	if (bBehind) {
+		return 1;
+	}
+	return 0;
+}
+
 }

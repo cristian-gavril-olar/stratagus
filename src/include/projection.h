@@ -68,6 +68,15 @@ extern WorldScale CurrentWorldScale;
 /// True when -V was given: a saved view-mode preference then does not apply.
 extern bool ViewModeFromCommandLine;
 
+/// R7 (D6): a footprint in tiles, end-exclusive: [x0, x1) x [y0, y1).
+struct Footprint {
+	int x0, y0, x1, y1;
+};
+
+/// R7 (D6): footprint order for the isometric draw. Returns -1 when a is behind b (drawn first), +1 when b is behind a,
+/// and 0 when neither is behind (they overlap on the map, or are separated in conflicting directions and do not overlap on screen).
+int FootprintOrder(const Footprint &a, const Footprint &b);
+
 /// Map pixels per tile edge. Must equal the engine's PixelTileSize (checked by the tests).
 inline constexpr int TilePixels = 32;
 

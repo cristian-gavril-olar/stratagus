@@ -401,3 +401,52 @@ TEST_CASE("R5: Iso centring identity: MapToScreen(target) - MapToScreen(target -
 		}
 	}
 }
+
+// ---- R7 (D6): footprint depth. The hall is a 4x4 footprint at (10,10); x1 and y1 are end-exclusive. ----
+
+TEST_CASE("R7: worker on all four sides of a 4x4 hall is ordered behind or in front of it")
+{
+	const Projection::Footprint hall{10, 10, 14, 14};
+	const Projection::Footprint west{8, 11, 9, 12};    // ends before the hall starts on x: behind it
+	const Projection::Footprint east{15, 11, 16, 12};  // starts after the hall ends on x: in front of it
+	const Projection::Footprint north{11, 8, 12, 9};   // ends before the hall starts on y: behind it
+	const Projection::Footprint south{11, 15, 12, 16}; // starts after the hall ends on y: in front of it
+	CHECK(Projection::FootprintOrder(west, hall) == -1);
+	CHECK(Projection::FootprintOrder(hall, west) == 1);
+	CHECK(Projection::FootprintOrder(east, hall) == 1);
+	CHECK(Projection::FootprintOrder(hall, east) == -1);
+	CHECK(Projection::FootprintOrder(north, hall) == -1);
+	CHECK(Projection::FootprintOrder(south, hall) == 1);
+	// Diagonal, separated in conflicting directions: they do not overlap on screen, so neither is behind.
+	const Projection::Footprint southWest{8, 15, 9, 16};
+	CHECK(Projection::FootprintOrder(southWest, hall) == 0);
+}
+
+TEST_CASE("R7: a small unit beside a large building is not ordered by x+y alone")
+{
+	// A 1x1 unit at (9,13) stands west of a 4x4 hall at (10,10). Its tile key x+y is 22, the hall's tile key is 20 (x+y of tilePos),
+	// so a single x+y key on tile positions would put the hall first (behind the unit). The footprint rule says the unit is behind.
+	const Projection::Footprint hall{10, 10, 14, 14};
+	const Projection::Footprint west{9, 13, 10, 14};
+	CHECK(Projection::FootprintOrder(west, hall) == -1);
+	// A unit diagonal to the hall's corner, touching it on x but not overlapping on screen, is not ordered by the footprint rule.
+	const Projection::Footprint northEast{14, 9, 15, 10};
+	CHECK(Projection::FootprintOrder(northEast, hall) == 0);
+}
+
+TEST_CASE("R7: two buildings and three stacked objects keep a consistent order")
+{
+	const Projection::Footprint a{0, 0, 2, 2};
+	const Projection::Footprint b{2, 0, 4, 2};   // right of a on x
+	const Projection::Footprint c{4, 0, 6, 2};   // right of b on x
+	CHECK(Projection::FootprintOrder(a, b) == -1);
+	CHECK(Projection::FootprintOrder(b, c) == -1);
+	CHECK(Projection::FootprintOrder(a, c) == -1);
+	const Projection::Footprint d{0, 2, 2, 4};   // below a on y
+	CHECK(Projection::FootprintOrder(a, d) == -1);
+	CHECK(Projection::FootprintOrder(d, b) == 0); // d is south-west of b, conflicting: neither behind
+	// Overlapping footprints (a unit standing on a building's tile) are not ordered by the footprint rule.
+	const Projection::Footprint over{1, 1, 3, 3};
+	CHECK(Projection::FootprintOrder(over, a) == 0);
+}
+
