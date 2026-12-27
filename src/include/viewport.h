@@ -148,6 +148,8 @@ private:
 	void DrawMapBackgroundIsoProcedural() const;
 	/// Draw the map fog of war
 	void DrawMapFogOfWar();
+	/// R9 (Iso only, procedural placeholder): per-tile fog diamonds.
+	void DrawMapFogIsoProcedural() const;
 	/// Adjust fog of war surface to viewport
 	void AdjustFogSurface();
 	/// Clean fog of war texture

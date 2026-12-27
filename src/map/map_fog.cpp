@@ -38,6 +38,7 @@
 #include "stratagus.h"
 
 #include "map.h"
+#include "projection.h"
 
 #include "actions.h"
 #include "fov.h"
@@ -385,6 +386,10 @@ void CViewport::DrawMapFogOfWar()
 	if (ReplayRevealMap) {
 		return;
 	}
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		this->DrawMapFogIsoProcedural();   // R9 (Iso only, procedural placeholder): per-tile diamonds, no Classic rectangle
+		return;
+	}
 
 	if (!this->FogSurface || ( ((this->BottomRightPos.x - this->TopLeftPos.x)
 									/ PixelTileSize.x + 2)
@@ -457,3 +462,36 @@ void CViewport::CleanFog()
 
 
 //@}
+
+void CViewport::DrawMapFogIsoProcedural() const
+{
+	// R9 placeholder: a black diamond over each unseen tile and a dim one over each explored tile, placed with the same
+	// whole-pixel diamond formula as the ground. Visible tiles are not covered. Not art.
+	const int H = Projection::DiamondHeight(Projection::WorldScale::X1);
+	const int half = H / 2;
+	const PixelPos corners[4] = {this->TopLeftPos, PixelPos(this->BottomRightPos.x, this->TopLeftPos.y),
+	                             PixelPos(this->TopLeftPos.x, this->BottomRightPos.y), this->BottomRightPos};
+	int minX = 1 << 30, minY = 1 << 30, maxX = -(1 << 30), maxY = -(1 << 30);
+	for (const PixelPos &c : corners) {
+		const Vec2i t = Map.MapPixelPosToTilePos(this->ScreenToMapPixelPos(c));
+		minX = std::min(minX, static_cast<int>(t.x)); minY = std::min(minY, static_cast<int>(t.y));
+		maxX = std::max(maxX, static_cast<int>(t.x)); maxY = std::max(maxY, static_cast<int>(t.y));
+	}
+	for (int ty = minY - 3; ty <= maxY + 3; ++ty) {
+		for (int tx = minX - 3; tx <= maxX + 3; ++tx) {
+			if (tx < 0 || ty < 0 || tx >= Map.Info.MapWidth || ty >= Map.Info.MapHeight) {
+				continue;
+			}
+			const uint8_t vis = FogOfWar->GetVisibilityForTile(Vec2i(tx, ty));
+			if (vis & CFogOfWar::VisionType::cVisible) {
+				continue;
+			}
+			const int alpha = (vis & CFogOfWar::VisionType::cExplored) ? 110 : 255;
+			const PixelPos c = this->TilePosToScreen_Center(Vec2i(tx, ty));
+			for (int dy = -half; dy < half; ++dy) {
+				const int rowHalf = H * (half - std::abs(dy)) / half;
+				Video.FillTransRectangleClip(ColorBlack, c.x - rowHalf, c.y + dy, 2 * rowHalf, 1, alpha);
+			}
+		}
+	}
+}
