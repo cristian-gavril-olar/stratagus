@@ -126,14 +126,8 @@ const CViewport *CurrentViewport;  /// FIXME: quick hack for split screen
 
 // ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-/**
-**  Show selection marker around a unit.
-**
-**  @param unit  Pointer to unit.
-*/
-void DrawUnitSelection(const CViewport &vp, const CUnit &unit)
+static bool SelectionColour(const CUnit &unit, IntColor &color)
 {
-	IntColor color;
 	IntColor color2 = 0;
 
 	// FIXME: make these colors customizable with scripts.
@@ -164,6 +158,97 @@ void DrawUnitSelection(const CViewport &vp, const CUnit &unit)
 		// If building mark all own buildings
 		color = ColorGray;
 	} else {
+		return false;
+	}
+	if (color2 && Preference.SelectionRectangleIndicatesDamage) {
+		float fraction = (float)unit.Variable[HP_INDEX].Value / unit.Variable[HP_INDEX].Max;
+		color = InterpolateColor(color2, color, fraction);
+	}
+	return true;
+}
+
+/// In the isometric view with replacement art the marking lies on the ground, under every picture.
+static bool UsesGroundMarks()
+{
+	return Projection::CurrentViewMode == Projection::ViewMode::Iso && IsoOverlay::IsActive();
+}
+
+/// A closed line on the ground, <thick> pixels high, with a dark pixel above and below so that it reads on light grass.
+static void DrawGroundLine(IntColor color, const std::vector<PixelPos> &points, int thick)
+{
+	const auto pass = [&](int dy, bool dark) {
+		for (size_t i = 0; i < points.size(); ++i) {
+			const PixelPos from = points[i] + PixelDiff(0, dy);
+			const PixelPos to = points[(i + 1) % points.size()] + PixelDiff(0, dy);
+			if (dark) {
+				Video.DrawTransLineClip(ColorBlack, from.x, from.y, to.x, to.y, 150);
+			} else {
+				Video.DrawLineClip(color, from, to);
+			}
+		}
+	};
+	pass(-1, true);
+	pass(thick, true);
+	for (int dy = 0; dy < thick; ++dy) {
+		pass(dy, false);
+	}
+}
+
+/**
+**  The selection marking of one unit on the ground: a building gets the diamond of its footprint, a little outside it;
+**  every other unit an ellipse twice as wide as high where it stands. Sizes come from the tile size, not the picture.
+*/
+void DrawIsoGroundMark(const CViewport &vp, const CUnit &unit)
+{
+	IntColor color;
+	if (!UsesGroundMarks() || DrawSelection == DrawSelectionNone || unit.Destroyed || unit.Container
+		|| unit.Type->BoolFlag[REVEALER_INDEX].value || !SelectionColour(unit, color)) {
+		return;
+	}
+	// the same state the unit is drawn from: what is seen now, or what is remembered
+	const bool live = ReplayRevealMap || unit.IsVisible(*ThisPlayer) || unit.Seen.Type == nullptr;
+	const CUnitType &type = live ? *unit.Type : *unit.Seen.Type;
+	const PixelPos topLeft = live ? unit.GetMapPixelPosTopLeft()
+	                              : Map.TilePosToMapPixelPos_TopLeft(unit.Seen.tilePos) + PixelDiff(unit.Seen.IX, unit.Seen.IY);
+	const PixelSize size = type.GetPixelSize();
+	const float scale = Projection::DiamondHeight(Projection::CurrentWorldScale) / float(PixelTileSize.y);
+	const int thick = std::max(2, static_cast<int>(2 * scale + 0.5f));
+	std::vector<PixelPos> points;
+
+	if (type.Building) {
+		const int out = 3; // map pixels beyond the footprint: 4 screen pixels at 1.5x
+		for (const PixelPos &corner : {PixelPos(-out, -out), PixelPos(size.x + out, -out),
+		                               PixelPos(size.x + out, size.y + out), PixelPos(-out, size.y + out)}) {
+			points.push_back(vp.MapToScreenPixelPos(topLeft + corner));
+		}
+	} else {
+		PixelPos centre = vp.MapToScreenPixelPos(topLeft + size / 2);
+		// a ship or flyer is marked at its shadow, as long as that stays on the tiles it occupies
+		if (type.MoveType != EMovement::Land && type.ShadowSprite) {
+			const PixelPos shadow = type.Offset + type.ShadowOffset;
+			if (std::abs(shadow.x) / (scale * size.x) + std::abs(shadow.y) / (scale * size.y / 2) <= 1) {
+				centre += shadow;
+			}
+		}
+		const float rx = 22 * scale * type.TileWidth;
+		const int segments = 48;
+		for (int i = 0; i < segments; ++i) {
+			const double a = 2 * M_PI * i / segments;
+			points.push_back(centre + PixelDiff(std::lround(rx * std::cos(a)), std::lround(rx / 2 * std::sin(a))));
+		}
+	}
+	DrawGroundLine(color, points, thick);
+}
+
+/**
+**  Show selection marker around a unit.
+**
+**  @param unit  Pointer to unit.
+*/
+void DrawUnitSelection(const CViewport &vp, const CUnit &unit)
+{
+	IntColor color;
+	if (!SelectionColour(unit, color)) {
 		return;
 	}
 
@@ -171,11 +256,6 @@ void DrawUnitSelection(const CViewport &vp, const CUnit &unit)
 	const PixelPos screenPos = vp.MapToScreenPixelPos(unit.GetMapPixelPosCenter());
 	const int x = screenPos.x - type.BoxWidth / 2 - (type.Width - (type.Sprite ? type.Sprite->Width : 0)) / 2;
 	const int y = screenPos.y - type.BoxHeight / 2 - (type.Height - (type.Sprite ? type.Sprite->Height : 0)) / 2;
-
-	if (color2 && Preference.SelectionRectangleIndicatesDamage) {
-		float fraction = (float)unit.Variable[HP_INDEX].Value / unit.Variable[HP_INDEX].Max;
-		color = InterpolateColor(color2, color, fraction);
-	}
 
 	DrawSelection(color,
 	              x + type.BoxOffset.x,
@@ -1069,7 +1149,9 @@ void CUnit::Draw(const CViewport &vp) const
 	//
 	// Show that the unit is selected
 	//
-	DrawUnitSelection(vp, *this);
+	if (!UsesGroundMarks()) {
+		DrawUnitSelection(vp, *this);
+	}
 
 	//
 	// Adjust sprite for Harvesters.
