@@ -54,6 +54,7 @@
 #include "sound.h"
 #include "translate.h"
 #include "unit.h"
+#include "projection.h"
 #include "unit_find.h"
 #include "unitsound.h"
 #include "unittype.h"
@@ -1066,6 +1067,29 @@ static inline bool DrawLevelCompare(const CUnit *c1, const CUnit *c2)
 */
 std::vector<CUnit *> FindAndSortUnits(const CViewport &vp)
 {
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		// R2: candidate tiles come from the four projected screen corners (plus a margin for tall sprites), then each
+		// unit is tested in screen space against the viewport. The Classic map-rectangle test does not apply in Iso.
+		const PixelPos corners[4] = {vp.TopLeftPos, PixelPos(vp.BottomRightPos.x, vp.TopLeftPos.y),
+		                             PixelPos(vp.TopLeftPos.x, vp.BottomRightPos.y), vp.BottomRightPos};
+		int minX = 1 << 30, minY = 1 << 30, maxX = -(1 << 30), maxY = -(1 << 30);
+		for (const PixelPos &c : corners) {
+			const Vec2i t = Map.MapPixelPosToTilePos(vp.ScreenToMapPixelPos(c));
+			minX = std::min(minX, static_cast<int>(t.x)); minY = std::min(minY, static_cast<int>(t.y));
+			maxX = std::max(maxX, static_cast<int>(t.x)); maxY = std::max(maxY, static_cast<int>(t.y));
+		}
+		const Vec2i margin(4, 4);
+		const Vec2i minPos(minX - margin.x, minY - margin.y);
+		const Vec2i maxPos(maxX + margin.x, maxY + margin.y);
+		std::vector<CUnit *> isoTable = Select(minPos, maxPos, [&](const CUnit *unit) {
+			const PixelPos sp = vp.MapToScreenPixelPos(unit->GetMapPixelPosCenter());
+			const PixelSize sz = unit->Type->GetPixelSize();
+			return sp.x + sz.x / 2 >= vp.TopLeftPos.x && sp.x - sz.x / 2 <= vp.BottomRightPos.x
+			    && sp.y + sz.y / 2 >= vp.TopLeftPos.y && sp.y - sz.y / 2 <= vp.BottomRightPos.y;
+		});
+		ranges::sort(isoTable, DrawLevelCompare);
+		return isoTable;
+	}
 	//  Select all units touching the viewpoint.
 	const Vec2i offset(1, 1);
 	const Vec2i vpSize(vp.MapWidth, vp.MapHeight);
