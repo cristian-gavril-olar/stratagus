@@ -345,6 +345,27 @@ static int CclHoverForTest(lua_State *l)
 	return 1;
 }
 
+// Test hook only: a click at a screen point, as the mouse would make it. Third argument: "shift" to hold shift,
+// fourth: the button, 1 = left (default), 3 = right.
+static int CclClickForTest(lua_State *l)
+{
+	const int nargs = lua_gettop(l);
+	const PixelPos pos(LuaToNumber(l, 1), LuaToNumber(l, 2));
+	const bool shift = nargs > 2 && LuaToString(l, 3) == "shift";
+	const unsigned button = nargs > 3 ? static_cast<unsigned>(LuaToNumber(l, 4)) : 1;
+	HandleMouseMove(pos);
+	const int modifiers = KeyModifiers;
+	if (shift) {
+		KeyModifiers |= ModifierShift;
+	}
+	MouseButtons |= 1 << button;          // as the input layer does before it calls the handlers
+	HandleButtonDown(button);
+	HandleButtonUp(button);
+	MouseButtons &= ~(1 << button);
+	KeyModifiers = modifiers;
+	return 0;
+}
+
 // A7.4 test hook only (read-only): entries of the scaled icon cache, draws, and the milliseconds they took
 static int CclScaledIconStatsForTest(lua_State *l)
 {
@@ -3121,6 +3142,7 @@ void ScriptRegister()
 	lua_register(Lua, "ScrollForTest", CclScrollForTest);
 	lua_register(Lua, "CursorForTest", CclCursorForTest);
 	lua_register(Lua, "HoverForTest", CclHoverForTest);
+	lua_register(Lua, "ClickForTest", CclClickForTest);
 	lua_register(Lua, "ScaledIconStatsForTest", CclScaledIconStatsForTest);
 	lua_register(Lua, "SetNoOutlineForTest", CclSetNoOutlineForTest);
 	lua_register(Lua, "SetDarkOutlineForTest", CclSetDarkOutlineForTest);
