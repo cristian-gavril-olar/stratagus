@@ -7,6 +7,7 @@
 std::optional<NoSelectionStatsLayout> NoSelectionLayout;
 std::optional<PixelPos> PopupAnchor;
 int ResourceIconHeight = 0;
+ScaledIconCost ScaledIconStats;
 
 std::string ShortenText(const std::string &text, int maxWidth,
                         const std::function<int(const std::string &)> &width)
@@ -77,4 +78,49 @@ SDL_Surface *ScaleSurfaceSmooth(SDL_Surface *source, const SDL_Rect &from, const
 	SDL_FreeSurface(cut);
 	SDL_SetSurfaceBlendMode(result, SDL_BLENDMODE_BLEND);
 	return result;
+}
+
+uint64_t ScaledFrameCache::ContentKey(SDL_Surface *source, const SDL_Rect &from, const PixelSize &size)
+{
+	uint64_t key = 1469598103934665603ULL;
+	const auto add = [&](uint32_t value) { key = (key ^ value) * 1099511628211ULL; };
+	add(from.w);
+	add(from.h);
+	add(size.x);
+	add(size.y);
+
+	Uint32 colorKey = 0;
+	const bool keyed = SDL_GetColorKey(source, &colorKey) == 0;
+	const int bytes = source->format->BytesPerPixel;
+	SDL_LockSurface(source);
+	for (int y = from.y; y < from.y + from.h && y < source->h; ++y) {
+		const Uint8 *p = static_cast<const Uint8 *>(source->pixels) + y * source->pitch + from.x * bytes;
+		for (int x = from.x; x < from.x + from.w && x < source->w; ++x, p += bytes) {
+			Uint32 pixel = 0;
+			memcpy(&pixel, p, bytes); // the used bytes of the pixel, on the little endian machines we build for
+			if (keyed && pixel == colorKey) {
+				add(0);
+				continue;
+			}
+			Uint8 r, g, b, a;
+			SDL_GetRGBA(pixel, source->format, &r, &g, &b, &a);
+			add((static_cast<uint32_t>(a) << 24) | (r << 16) | (g << 8) | b);
+		}
+	}
+	SDL_UnlockSurface(source);
+	return key;
+}
+
+SDL_Surface *ScaledFrameCache::Get(SDL_Surface *source, const SDL_Rect &from, const PixelSize &size)
+{
+	const uint64_t key = ContentKey(source, from, size);
+	auto it = entries.find(key);
+	if (it == entries.end()) {
+		if (entries.size() >= Limit) {
+			entries.clear();
+		}
+		it = entries.emplace(key, std::unique_ptr<SDL_Surface, void (*)(SDL_Surface *)>(
+		                              ScaleSurfaceSmooth(source, from, size), SDL_FreeSurface)).first;
+	}
+	return it->second.get();
 }

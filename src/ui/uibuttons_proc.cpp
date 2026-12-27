@@ -34,10 +34,6 @@
 ----------------------------------------------------------------------------*/
 
 #include "stratagus.h"
-
-#include <map>
-#include <memory>
-#include <tuple>
 #include "panel_layout.h"
 #include "ui.h"
 #include "font.h"
@@ -54,8 +50,7 @@
 ----------------------------------------------------------------------------*/
 
 /**
-**  Draw a frame of @p graphic smoothly scaled to @p size. Each picture is scaled once: the key holds the
-**  palette, so team colours and palette swaps each get their own copy.
+**  Draw a frame of @p graphic smoothly scaled to @p size. Each picture is scaled once (ScaledFrameCache).
 */
 void DrawScaledFrame(CGraphic &graphic, unsigned frame, int x, int y, const PixelSize &size, int player)
 {
@@ -71,37 +66,16 @@ void DrawScaledFrame(CGraphic &graphic, unsigned frame, int x, int y, const Pixe
 		static_cast<CPlayerColorGraphic &>(graphic).DrawPlayerColorFrameClip(player, frame, x, y);
 		SDL_SetClipRect(TheScreen, &clip);
 	}
-	SDL_Surface *source = graphic.getSurface();
-	uint64_t colors = 1469598103934665603ULL;
-	if (const SDL_Palette *palette = source->format->palette) {
-		for (int i = 0; i < palette->ncolors; ++i) {
-			const SDL_Color &c = palette->colors[i];
-			colors = (colors ^ (c.r | (c.g << 8) | (c.b << 16))) * 1099511628211ULL;
-		}
-	}
-	const auto key = std::make_tuple(static_cast<const void *>(source), frame, size.x, size.y, colors);
-	using Cache = std::map<std::tuple<const void *, unsigned, int, int, uint64_t>,
-	                       std::unique_ptr<SDL_Surface, void (*)(SDL_Surface *)>>;
-	static Cache &cache = *new Cache; // left alive: SDL is gone when static destructors run
-	auto it = cache.find(key);
-	if (it == cache.end()) {
-		const SDL_Rect from{graphic.frame_map[frame].x, graphic.frame_map[frame].y, graphic.Width, graphic.Height};
-		it = cache.emplace(key, std::unique_ptr<SDL_Surface, void (*)(SDL_Surface *)>(
-		                            ScaleSurfaceSmooth(source, from, size), SDL_FreeSurface)).first;
-	}
+	static ScaledFrameCache &cache = *new ScaledFrameCache; // left alive: SDL is gone when static destructors run
+	const Uint64 start = SDL_GetPerformanceCounter();
+	const SDL_Rect from{graphic.frame_map[frame].x, graphic.frame_map[frame].y, graphic.Width, graphic.Height};
 	SDL_Rect to{x, y, 0, 0};
-	SDL_BlitSurface(it->second.get(), nullptr, TheScreen, &to);
+	SDL_BlitSurface(cache.Get(graphic.getSurface(), from, size), nullptr, TheScreen, &to);
+	ScaledIconStats.entries = cache.Size();
+	ScaledIconStats.calls++;
+	ScaledIconStats.ticks += SDL_GetPerformanceCounter() - start;
 }
 
-/**
-**  Draw UI button 'button' on x,y
-**
-**  @param style  Button style
-**  @param flags  State of Button (clicked, mouse over...)
-**  @param x      X display position
-**  @param y      Y display position
-**  @param text   text to print on button
-*/
 void DrawResourceIcon(CGraphic &graphic, unsigned frame, int x, int y)
 {
 	if (ResourceIconHeight > 0 && ResourceIconHeight != graphic.Height) {
