@@ -442,6 +442,14 @@ static int CclSetBrightOutlineForTest(lua_State *l)
 	return 0;
 }
 
+// F7 test hook only: switch the outline pass off.
+static int CclSetNoOutlineForTest(lua_State *l)
+{
+	LuaCheckArgs(l, 1);
+	DrawList::NoOutline = LuaToBoolean(l, 1);
+	return 0;
+}
+
 // R8 test hook only: remove a forest tile the way a finished harvest does.
 static int CclClearWoodTileForTest(lua_State *l)
 {
@@ -3060,6 +3068,7 @@ void ScriptRegister()
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
 	lua_register(Lua, "ScrollForTest", CclScrollForTest);
 	lua_register(Lua, "CursorForTest", CclCursorForTest);
+	lua_register(Lua, "SetNoOutlineForTest", CclSetNoOutlineForTest);
 	lua_register(Lua, "SetBrightOutlineForTest", CclSetBrightOutlineForTest);
 	lua_register(Lua, "DefineIsoGround", CclDefineIsoGround);
 	lua_register(Lua, "IsoGroundForTest", CclIsoGroundForTest);

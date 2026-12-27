@@ -60,7 +60,7 @@ enum : uint8_t { None = 0, Edge = 1, Team = 2 };
 
 /// D16: of the pixels of shape that are covered, the ones at most `width` pixels inside the shape's boundary.
 /// The outermost ring is the dark edge (1), the rest take the team colour (2). Result has the size of shape.
-std::vector<uint8_t> OutlinePixels(const Mask &shape, const Mask &covered, int width);
+std::vector<uint8_t> OutlinePixels(const Mask &shape, const Mask &covered, int width, int edge = 1);
 
 /// D16: 2 pixels at 1x and 1.5x, 3 at 2x (diamond height 32, 48, 64).
 inline int OutlineWidth(int diamondHeight) { return diamondHeight >= 64 ? 3 : 2; }
@@ -77,8 +77,10 @@ const CUnit *CurrentUnit();
 /// D15-D17: draw the outlines of the covered parts of mobile units, after the world and fog.
 void DrawOutlines();
 
-/// F7 comparison only: draw the outline line in the team's brightest shade.
+/// F7 comparison only: the outline's outer edge light (cream) instead of dark.
 extern bool BrightOutline;
+/// Test support: draw no outline at all, to find the pixels the pass changes.
+extern bool NoOutline;
 
 /// Test support: the middle one of a unit's outline pixels in the last frame drawn; false if it has none.
 bool OutlinePixelOf(const CUnit &unit, PixelPos &screen);
