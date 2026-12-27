@@ -41,6 +41,8 @@
 
 #include "actions.h"
 #include "action/action_build.h"
+#include "animation/animation_frame.h"
+#include "animation/animation_wait.h"
 #include "action/action_built.h"
 #include "action/action_upgradeto.h"
 #include "construct.h"
@@ -997,6 +999,59 @@ static void DrawInformations(const CUnit &unit, const CUnitType &type, const Pix
 }
 
 /**
+**  A-4.G: the picture of a frame step that plays now. The frame's wait is split over the sheet steps declared for it
+**  (Variant::Poses): elapsed of total cycles, counted from the frame step through the waits before the current one.
+**  Read only: nothing is saved, sent or hashed. Without a declaration, or outside the isometric view, the frame is kept.
+**
+**  @param unit   The live unit.
+**  @param type   Its type.
+**  @param frame  The frame to draw, after the facing (D4).
+**  @return       The frame to draw.
+*/
+static int IsoPoseFrame(const CUnit &unit, const CUnitType &type, int frame)
+{
+	if (Projection::CurrentViewMode != Projection::ViewMode::Iso || type.Building || !IsoOverlay::IsActive()
+		|| unit.Anim.CurrAnim == nullptr) {
+		return frame;
+	}
+	const IsoOverlay::Variant *variant = IsoOverlay::Find(type.Sprite.get());
+	if (variant == nullptr || variant->Poses.empty()) {
+		return frame;
+	}
+	const bool mirrored = frame < 0;
+	const int stored = mirrored ? -frame - 1 : frame;
+	const auto found = variant->Poses.find(stored / 5 * 5);
+	const auto &anims = *unit.Anim.CurrAnim;
+	const std::size_t cur = unit.Anim.Anim;
+	if (found == variant->Poses.end() || found->second.empty() || cur >= anims.size()) {
+		return frame;
+	}
+	// the frame step this picture belongs to: the last frame step at or before the current one
+	std::size_t start = cur;
+	while (start > 0 && dynamic_cast<const CAnimation_Frame *>(anims[start].get()) == nullptr) {
+		--start;
+	}
+	int elapsed = 0;
+	int total = 0;
+	for (std::size_t i = start + 1; i < anims.size() && dynamic_cast<const CAnimation_Frame *>(anims[i].get()) == nullptr; ++i) {
+		const auto *wait = dynamic_cast<const CAnimation_Wait *>(anims[i].get());
+		if (wait == nullptr) {
+			continue;
+		}
+		const int cycles = wait->Cycles(unit, 8);
+		if (i < cur) {
+			elapsed += cycles;
+		} else if (i == cur) {
+			elapsed += cycles - std::max(0, static_cast<int>(unit.Anim.Wait));
+		}
+		total += cycles;
+	}
+	const int index = IsoOverlay::PoseIndex(elapsed, total, static_cast<int>(found->second.size()));
+	const int newStored = found->second[index] + stored % 5;
+	return mirrored ? -newStored - 1 : newStored;
+}
+
+/**
 **  The isometric replacement for a building under construction: the building's own construction sheet (one frame for
 **  each entry), else the replacement of the sheet the entry names (the shared site, or the building's picture).
 **
@@ -1162,7 +1217,8 @@ void CUnit::Draw(const CViewport &vp) const
 	int player = this->RescuedFrom ? this->RescuedFrom->Index : this->Player->Index;
 	UnitAction action = this->CurrentAction();
 	PixelPos screenPos;
-	if (ReplayRevealMap || IsVisible || this->Seen.Type == nullptr) {
+	const bool live = ReplayRevealMap || IsVisible || this->Seen.Type == nullptr;
+	if (live) {
 		screenPos = UnitScreenAnchor(vp, this->GetMapPixelPosTopLeft(), this->Type->GetPixelSize());
 		type = this->Type;
 		frame = this->Frame;
@@ -1206,6 +1262,9 @@ void CUnit::Draw(const CViewport &vp) const
 	}
 	if (Projection::CurrentViewMode == Projection::ViewMode::Iso && !type->Building) {
 		frame = Projection::IsoFacingFrame(frame, type->NumDirections); // D4: only the drawing turns
+	}
+	if (live) {
+		frame = IsoPoseFrame(*this, *type, frame); // A-4.G: the in-between picture of the current wait
 	}
 
 

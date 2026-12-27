@@ -40,6 +40,8 @@ class CAnimation_Wait : public CAnimation
 public:
 	void Action(CUnit &unit, int &move, int scale) const override;
 	void Init(std::string_view s, lua_State *l) override;
+	/// A-4.G: the cycles this wait lasts for the unit at scale, as Action sets them (slow, haste, at least 1). Reads only.
+	int Cycles(const CUnit &unit, int scale) const;
 
 private:
 	std::string wait;

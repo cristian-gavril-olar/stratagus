@@ -55,6 +55,18 @@ void CAnimation_Wait::Action(CUnit &unit, int & /*move*/, int scale) const /* ov
 	}
 }
 
+int CAnimation_Wait::Cycles(const CUnit &unit, int scale) const
+{
+	int cycles = ParseAnimInt(unit, this->wait) << scale >> 8;
+	if (unit.Variable[SLOW_INDEX].Value) {
+		cycles <<= 1;
+	}
+	if (unit.Variable[HASTE_INDEX].Value && cycles > 1) {
+		cycles >>= 1;
+	}
+	return cycles <= 0 ? 1 : cycles;
+}
+
 void CAnimation_Wait::Init(std::string_view s, lua_State *) /* override */
 {
 	this->wait = s;
