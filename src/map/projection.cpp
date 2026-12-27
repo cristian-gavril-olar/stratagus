@@ -24,6 +24,26 @@ namespace Projection
 {
 
 ViewMode CurrentViewMode = ViewMode::Classic;
+WorldScale CurrentWorldScale = WorldScale::X1;
+
+bool ParseWorldScaleSetting(const char *text, bool &autoScale, WorldScale &out)
+{
+	if (text == nullptr) {
+		return false;
+	}
+	const std::string t(text);
+	if (t == "auto") {
+		autoScale = true;
+		return true;
+	}
+	autoScale = false;
+	return ParseWorldScale(text, out);
+}
+
+const char *ScaleChoices()
+{
+	return "auto, 1, 1.5, 2";
+}
 
 bool ParseViewMode(const char *text, ViewMode &out)
 {

@@ -60,6 +60,12 @@ struct ScreenPixel {
 /// Current view for the viewport conversions. Classic by default; Iso is not selectable in the game yet (R2).
 extern ViewMode CurrentViewMode;
 
+/// R3: world-scale setting from the launch option: "auto", "1", "1.5" or "2". Other values are refused (list in ScaleChoices()).
+bool ParseWorldScaleSetting(const char *text, bool &autoScale, WorldScale &out);
+const char *ScaleChoices();
+/// The scale in use: set by -U; resolved from the picture height when the setting is auto (D23).
+extern WorldScale CurrentWorldScale;
+
 /// Map pixels per tile edge. Must equal the engine's PixelTileSize (checked by the tests).
 inline constexpr int TilePixels = 32;
 

@@ -337,3 +337,24 @@ TEST_CASE("R3: Classic is the default in code")
 {
 	CHECK(Projection::CurrentViewMode == Projection::ViewMode::Classic);
 }
+
+TEST_CASE("R3: world-scale setting: auto, 1, 1.5 and 2 are accepted; anything else is refused with the list")
+{
+	bool autoScale = false;
+	Projection::WorldScale sc = Projection::WorldScale::X2;
+	CHECK(Projection::ParseWorldScaleSetting("auto", autoScale, sc));
+	CHECK(autoScale);
+	CHECK(Projection::ParseWorldScaleSetting("1.5", autoScale, sc));
+	CHECK_FALSE(autoScale);
+	CHECK(sc == Projection::WorldScale::X1_5);
+	CHECK(Projection::ParseWorldScaleSetting("1", autoScale, sc));
+	CHECK(sc == Projection::WorldScale::X1);
+	CHECK_FALSE(Projection::ParseWorldScaleSetting("1.25", autoScale, sc));
+	CHECK_FALSE(Projection::ParseWorldScaleSetting("3", autoScale, sc));
+	CHECK_FALSE(Projection::ParseWorldScaleSetting("", autoScale, sc));
+	CHECK_FALSE(Projection::ParseWorldScaleSetting(nullptr, autoScale, sc));
+	const std::string list = Projection::ScaleChoices();
+	CHECK(list.find("auto") != std::string::npos);
+	CHECK(list.find("1.5") != std::string::npos);
+	CHECK(Projection::CurrentWorldScale == Projection::WorldScale::X1);
+}

@@ -560,7 +560,7 @@ void ParseCommandLine(int argc, char **argv, Parameters &parameters)
 	}
 
 	for (;;) {
-		switch (getopt(argc, argv, "abc:d:D:eE:FgG:hiI:lN:oOP:prs:S:u:v:V:W?-")) {
+		switch (getopt(argc, argv, "abc:d:D:eE:FgG:hiI:lN:oOP:prs:S:u:U:v:V:W?-")) {
 			case 'a':
 				EnableAssert = true;
 				continue;
@@ -651,6 +651,21 @@ void ParseCommandLine(int argc, char **argv, Parameters &parameters)
 					exit(-1);
 				}
 				Projection::CurrentViewMode = mode;
+				continue;
+			}
+			case 'U': {
+				bool autoScale = false;
+				Projection::WorldScale scale = Projection::WorldScale::X1;
+				if (!Projection::ParseWorldScaleSetting(optarg, autoScale, scale)) {
+					ErrorPrint("%s: unknown world scale '%s'; valid values: %s\n", argv[0], optarg, Projection::ScaleChoices());
+					Usage();
+					exit(-1);
+				}
+				if (!autoScale) {
+					Projection::CurrentWorldScale = scale;
+				} else {
+					Projection::CurrentWorldScale = Projection::AutoWorldScale(Video.Height);
+				}
 				continue;
 			}
 			case 'W':
