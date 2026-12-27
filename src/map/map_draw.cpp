@@ -627,6 +627,11 @@ static void DrawWorldItem(const CViewport &vp, const WorldItem &item)
 bool EdgePass = true; ///< R9.1; a test hook switches it off to compare
 
 /// R9.1: may this picture be repeated over never-explored ground? dim: none of its own tiles is visible now.
+// R17: time spent in the two isometric passes, for IsoPassTimeForTest
+Uint64 IsoEdgePassTicks = 0;
+Uint64 IsoOutlinePassTicks = 0;
+Uint64 IsoPassFrames = 0;
+
 static bool MayStandOverUnexplored(const DrawList::Item &item, bool &dim)
 {
 	auto vision = [](const Vec2i &tile) {
@@ -670,57 +675,95 @@ void CViewport::DrawStandingOverUnexplored() const
 	if (ReplayRevealMap) {
 		return;
 	}
-	auto tileAt = [this](int x, int y) {
-		const PixelPos m = this->ScreenToMapPixelPos(PixelPos(x, y));
-		return Vec2i(m.x >= 0 ? m.x / PixelTileSize.x : -1, m.y >= 0 ? m.y / PixelTileSize.y : -1);
-	};
-	auto unexplored = [](const Vec2i &tile) {
-		return Map.Info.IsPointOnMap(tile)
-		       && !(FogOfWar->GetVisibilityForTile(tile) & (CFogOfWar::VisionType::cExplored | CFogOfWar::VisionType::cVisible));
-	};
+	// which pixels of the viewport belong to never-explored tiles of the map (R17: worked out once per frame)
+	const PixelPos view = this->GetTopLeftPos();
+	const int viewW = std::min(this->BottomRightPos.x + 1, TheScreen->w) - view.x;
+	const int viewH = std::min(this->BottomRightPos.y + 1, TheScreen->h) - view.y;
+	if (viewW <= 0 || viewH <= 0) {
+		return;
+	}
+	static std::vector<uint8_t> unexplored;
+	unexplored.assign(static_cast<size_t>(viewW) * viewH, 0);
+	const int H = Projection::DiamondHeight(Projection::CurrentWorldScale);
+	const PixelPos origin = Map.TilePosToMapPixelPos_TopLeft(this->MapPos) + this->Offset;
+	int minX = 1 << 30, minY = 1 << 30, maxX = -(1 << 30), maxY = -(1 << 30);
+	for (const PixelPos &c : {this->TopLeftPos, this->BottomRightPos, PixelPos(this->TopLeftPos.x, this->BottomRightPos.y),
+	                          PixelPos(this->BottomRightPos.x, this->TopLeftPos.y)}) {
+		const Vec2i t = Map.MapPixelPosToTilePos(this->ScreenToMapPixelPos(c));
+		minX = std::min<int>(minX, t.x); minY = std::min<int>(minY, t.y);
+		maxX = std::max<int>(maxX, t.x); maxY = std::max<int>(maxY, t.y);
+	}
+	for (int ty = std::max(minY - 3, 0); ty <= std::min(maxY + 3, Map.Info.MapHeight - 1); ++ty) {
+		for (int tx = std::max(minX - 3, 0); tx <= std::min(maxX + 3, Map.Info.MapWidth - 1); ++tx) {
+			if (FogOfWar->GetVisibilityForTile(Vec2i(tx, ty))
+			    & (CFogOfWar::VisionType::cExplored | CFogOfWar::VisionType::cVisible)) {
+				continue;
+			}
+			const PixelPos first = Map.TilePosToMapPixelPos_TopLeft(Vec2i(tx, ty));
+			const Projection::TileRows rows(H, first.x - origin.x, first.y - origin.y);
+			for (int y = std::max(rows.Top(), 0); y < std::min(rows.Bottom(), viewH); ++y) {
+				const int from = std::max(rows.First(y), 0), to = std::min(rows.End(y), viewW);
+				if (to > from) {
+					memset(&unexplored[static_cast<size_t>(y) * viewW + from], 1, to - from);
+				}
+			}
+		}
+	}
+
+	static std::vector<Uint32> saved;
 	PushClipping();
 	for (const DrawList::Item &item : DrawList::Items()) {
-		const int left = std::max<int>(item.Pos.x, this->TopLeftPos.x);
-		const int top = std::max<int>(item.Pos.y, this->TopLeftPos.y);
-		const int right = std::min<int>(item.Pos.x + item.Size.x, this->BottomRightPos.x + 1);
-		const int bottom = std::min<int>(item.Pos.y + item.Size.y, this->BottomRightPos.y + 1);
+		const int left = std::max<int>(item.Pos.x, view.x);
+		const int top = std::max<int>(item.Pos.y, view.y);
+		const int right = std::min<int>(item.Pos.x + item.Size.x, view.x + viewW);
+		const int bottom = std::min<int>(item.Pos.y + item.Size.y, view.y + viewH);
 		if (left >= right || top >= bottom) {
 			continue;
 		}
-		// quick reject: the tiles under the box are within the range of the tiles under its corners
-		Vec2i low(1 << 14, 1 << 14), high(-1, -1);
-		for (const Vec2i &t : {tileAt(left, top), tileAt(right - 1, top), tileAt(left, bottom - 1), tileAt(right - 1, bottom - 1)}) {
-			low = Vec2i(std::min(low.x, t.x), std::min(low.y, t.y));
-			high = Vec2i(std::max(high.x, t.x), std::max(high.y, t.y));
-		}
+		const int w = right - left;
+		const auto marks = [&](int y) { return &unexplored[static_cast<size_t>(y - view.y) * viewW + left - view.x]; };
 		bool any = false;
-		for (int ty = low.y; ty <= high.y && !any; ++ty) {
-			for (int tx = low.x; tx <= high.x && !any; ++tx) {
-				any = unexplored(Vec2i(tx, ty));
-			}
+		for (int y = top; y < bottom && !any; ++y) {
+			any = memchr(marks(y), 1, w) != nullptr;
 		}
 		bool dim = false;
 		if (!any || !MayStandOverUnexplored(item, dim)) {
 			continue;
 		}
+		// one redraw of the picture, then the pixels of explored ground are put back as they were
+		const auto screenRow = [&](int y) {
+			return reinterpret_cast<Uint32 *>(static_cast<Uint8 *>(TheScreen->pixels) + y * TheScreen->pitch) + left;
+		};
+		saved.resize(static_cast<size_t>(w) * (bottom - top));
 		for (int y = top; y < bottom; ++y) {
-			for (int x = left; x < right; ++x) {
-				if (!unexplored(tileAt(x, y))) {
+			memcpy(&saved[static_cast<size_t>(y - top) * w], screenRow(y), w * sizeof(Uint32));
+		}
+		::SetClipping(left, top, right - 1, bottom - 1);
+		item.Redraw();
+		for (int y = top; y < bottom; ++y) {
+			const uint8_t *mark = marks(y);
+			Uint32 *row = screenRow(y);
+			const Uint32 *old = &saved[static_cast<size_t>(y - top) * w];
+			for (int x = 0; x < w; ++x) {
+				if (!mark[x]) {
+					row[x] = old[x];
+				}
+			}
+			if (!dim) {
+				continue;
+			}
+			const DrawList::Mask &shape = DrawList::SolidOf(item);
+			const auto solid = [&](int x) { return mark[x] && shape.At(left + x - item.Pos.x, y - item.Pos.y); };
+			for (int x = 0; x < w;) { // remembered: as dark as explored ground
+				if (!solid(x)) {
+					++x;
 					continue;
 				}
 				int end = x + 1;
-				while (end < right && unexplored(tileAt(end, y))) {
+				while (end < w && solid(end)) {
 					++end;
 				}
-				::SetClipping(x, y, end - 1, y);
-				item.Redraw();
-				if (dim) { // remembered: as dark as explored ground
-					for (int i = x; i < end; ++i) {
-						if (item.Graphic->IsOpaque(item.Frame, item.Mirrored, i - item.Pos.x, y - item.Pos.y)) {
-							Video.FillTransRectangleClip(ColorBlack, i, y, 1, 1, 110);
-						}
-					}
-				}
+				Video.FillTransRectangleClip(ColorBlack, left + x, y, end - x, 1, 110);
 				x = end;
 			}
 		}
@@ -836,12 +879,17 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 
 	// R9.1: standing things the player may know stay whole over never-explored ground
 	if (Projection::CurrentViewMode == Projection::ViewMode::Iso && EdgePass) {
+		const Uint64 start = SDL_GetPerformanceCounter();
 		this->DrawStandingOverUnexplored();
+		IsoEdgePassTicks += SDL_GetPerformanceCounter() - start;
 	}
 
 	// D17: outlines of hidden units, after the world and fog
 	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		const Uint64 start = SDL_GetPerformanceCounter();
 		DrawList::DrawOutlines();
+		IsoOutlinePassTicks += SDL_GetPerformanceCounter() - start;
+		++IsoPassFrames;
 	}
 
 	// R3: name the chosen view, only when it is not the default, so that classic pictures stay as they were

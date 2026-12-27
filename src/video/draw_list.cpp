@@ -25,6 +25,8 @@
 #include "video.h"
 
 #include <algorithm>
+#include <map>
+#include <tuple>
 
 namespace DrawList
 {
@@ -35,17 +37,57 @@ std::vector<Item> List;
 std::vector<std::vector<uint8_t>> Outlines; // parallel to List after DrawOutlines; empty when an item has none
 const CUnit *Current = nullptr;
 
-Mask ShapeOf(const Item &item)
+/// For each pixel of the shape, its distance to the nearest pixel outside (Chebyshev), up to width + 1; 0 outside.
+std::vector<uint8_t> Distances(const Mask &shape, int width)
 {
-	Mask mask(item.Size.x, item.Size.y);
-	for (int y = 0; y < item.Size.y; ++y) {
-		for (int x = 0; x < item.Size.x; ++x) {
-			if (item.Graphic->IsOpaque(item.Frame, item.Mirrored, x, y)) {
-				mask.Set(x, y);
+	std::vector<uint8_t> out(shape.Bits.size(), 0);
+	for (int y = 0; y < shape.H; ++y) {
+		for (int x = 0; x < shape.W; ++x) {
+			if (!shape.At(x, y)) {
+				continue;
+			}
+			int distance = width + 1;
+			for (int r = 1; r <= width && distance > width; ++r) {
+				for (int d = -r; d <= r && distance > width; ++d) {
+					if (!shape.At(x + d, y - r) || !shape.At(x + d, y + r) || !shape.At(x - r, y + d) || !shape.At(x + r, y + d)) {
+						distance = r;
+					}
+				}
+			}
+			out[y * shape.W + x] = distance;
+		}
+	}
+	return out;
+}
+
+/// One picture frame's solid pixels, kept until a graphic is freed or resized (R17: the frame is drawn many times).
+struct Shape {
+	Mask Solid;
+	int Width = 0;                 ///< the outline width Distance was made for
+	std::vector<uint8_t> Distance; ///< empty until a unit with this picture is covered
+};
+
+std::map<std::tuple<const CGraphic *, int, bool>, Shape> &Shapes()
+{
+	static auto &shapes = *new std::map<std::tuple<const CGraphic *, int, bool>, Shape>; // outlives every graphic
+	return shapes;
+}
+
+Shape &ShapeOf(const Item &item)
+{
+	Shape &shape = Shapes()[{item.Graphic, item.Frame, item.Mirrored}];
+	if (shape.Solid.W != item.Size.x || shape.Solid.H != item.Size.y) {
+		shape = Shape();
+		shape.Solid = Mask(item.Size.x, item.Size.y);
+		for (int y = 0; y < item.Size.y; ++y) {
+			for (int x = 0; x < item.Size.x; ++x) {
+				if (item.Graphic->IsOpaque(item.Frame, item.Mirrored, x, y)) {
+					shape.Solid.Set(x, y);
+				}
 			}
 		}
 	}
-	return mask;
+	return shape;
 }
 
 bool Overlaps(const Item &a, const Item &b)
@@ -57,27 +99,24 @@ bool Overlaps(const Item &a, const Item &b)
 
 std::vector<uint8_t> OutlinePixels(const Mask &shape, const Mask &covered, int width, int edge)
 {
-	std::vector<uint8_t> out(shape.Bits.size(), None);
+	std::vector<uint8_t> out = Distances(shape, width);
 	for (int y = 0; y < shape.H; ++y) {
 		for (int x = 0; x < shape.W; ++x) {
-			if (!shape.At(x, y) || !covered.At(x, y)) {
-				continue;
-			}
-			// distance to the nearest pixel outside the shape (Chebyshev), up to width
-			int distance = width + 1;
-			for (int r = 1; r <= width && distance > width; ++r) {
-				for (int d = -r; d <= r && distance > width; ++d) {
-					if (!shape.At(x + d, y - r) || !shape.At(x + d, y + r) || !shape.At(x - r, y + d) || !shape.At(x + r, y + d)) {
-						distance = r;
-					}
-				}
-			}
-			if (distance <= width) {
-				out[y * shape.W + x] = distance <= edge ? Edge : Team;
-			}
+			uint8_t &value = out[y * shape.W + x];
+			value = value == 0 || value > width || !covered.At(x, y) ? None : value <= edge ? Edge : Team;
 		}
 	}
 	return out;
+}
+
+const Mask &SolidOf(const Item &item)
+{
+	return ShapeOf(item).Solid;
+}
+
+void ForgetShapes()
+{
+	Shapes().clear();
 }
 
 void Clear()
@@ -129,12 +168,12 @@ void DrawOutlines()
 			if (!over.Occluder || over.Unit == item.Unit || !Overlaps(item, over)) {
 				continue;
 			}
-			for (int y = 0; y < item.Size.y; ++y) {
-				for (int x = 0; x < item.Size.x; ++x) {
-					const int ox = item.Pos.x + x - over.Pos.x;
-					const int oy = item.Pos.y + y - over.Pos.y;
-					if (ox >= 0 && oy >= 0 && ox < over.Size.x && oy < over.Size.y
-						&& over.Graphic->IsOpaque(over.Frame, over.Mirrored, ox, oy)) {
+			const Mask &solid = ShapeOf(over).Solid;
+			const PixelPos at = over.Pos - item.Pos;
+			const int endX = std::min(item.Size.x, at.x + over.Size.x), endY = std::min(item.Size.y, at.y + over.Size.y);
+			for (int y = std::max(0, at.y); y < endY; ++y) {
+				for (int x = std::max(0, at.x); x < endX; ++x) {
+					if (solid.At(x - at.x, y - at.y)) {
 						covered.Set(x, y);
 						any = true;
 					}
@@ -144,7 +183,19 @@ void DrawOutlines()
 		if (!any) {
 			continue;
 		}
-		Outlines[i] = OutlinePixels(ShapeOf(item), covered, width, !DarkOutline && width >= 3 ? 2 : 1);
+		Shape &shape = ShapeOf(item);
+		if (shape.Width != width) {
+			shape.Width = width;
+			shape.Distance = Distances(shape.Solid, width);
+		}
+		const int edge = !DarkOutline && width >= 3 ? 2 : 1;
+		Outlines[i].assign(shape.Distance.size(), None);
+		for (size_t n = 0; n < shape.Distance.size(); ++n) {
+			const int distance = shape.Distance[n];
+			if (distance != 0 && distance <= width && covered.Bits[n]) {
+				Outlines[i][n] = distance <= edge ? Edge : Team;
+			}
+		}
 		const CColor team = PlayerColorsRGB[item.PlayerColor][0];
 		const Uint32 teamColour = Video.MapRGB(TheScreen->format, team.R, team.G, team.B);
 		const Uint32 edgeColour = DarkOutline ? Video.MapRGB(TheScreen->format, team.R / 4, team.G / 4, team.B / 4)

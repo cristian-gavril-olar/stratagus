@@ -34,6 +34,7 @@
 --  Includes
 ----------------------------------------------------------------------------*/
 #include "video.h"
+#include "draw_list.h"
 
 #include "intern_video.h"
 #include "iolib.h"
@@ -762,6 +763,7 @@ static void FreeSurface(SDL_Surface **surface)
 */
 CGraphic::~CGraphic()
 {
+	DrawList::ForgetShapes();
 	FreeSurface(&mSurface);
 	FreeSurface(&SurfaceFlip);
 }
@@ -857,6 +859,7 @@ void CGraphic::Flip()
 */
 void CGraphic::Resize(int w, int h)
 {
+	DrawList::ForgetShapes();
 	Assert(mSurface); // can't resize before it's been loaded
 
 	if (GetGraphicWidth() == w && GetGraphicHeight() == h) {
@@ -982,6 +985,7 @@ void CGraphic::Resize(int w, int h)
 
 void CGraphic::ResizeKeepRatio(int width, int height)
 {
+	DrawList::ForgetShapes();
 	if (this->OriginWidth * height < width * this->OriginHeight) {
 		this->Resize(this->OriginWidth * height / this->OriginHeight, height);
 	} else {

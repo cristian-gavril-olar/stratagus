@@ -557,6 +557,19 @@ static int CclFogStateForTest(lua_State *l)
 	return 2;
 }
 
+extern Uint64 IsoEdgePassTicks, IsoOutlinePassTicks, IsoPassFrames;
+
+// R17 test hook only: average milliseconds per isometric frame of the edge pass and the outline pass, and the frames.
+static int CclIsoPassTimeForTest(lua_State *l)
+{
+	LuaCheckArgs(l, 0);
+	const double perFrame = 1000.0 / SDL_GetPerformanceFrequency() / std::max<Uint64>(IsoPassFrames, 1);
+	lua_pushnumber(l, IsoEdgePassTicks * perFrame);
+	lua_pushnumber(l, IsoOutlinePassTicks * perFrame);
+	lua_pushinteger(l, IsoPassFrames);
+	return 3;
+}
+
 /// The height of a ground diamond at the current world scale: 32, 48 or 64.
 static int CclGetWorldScale(lua_State *l)
 {
@@ -3108,6 +3121,7 @@ void ScriptRegister()
 	lua_register(Lua, "SetViewModeForTest", CclSetViewModeForTest);
 	lua_register(Lua, "GetViewMode", CclGetViewMode);
 	lua_register(Lua, "GetWorldScale", CclGetWorldScale);
+	lua_register(Lua, "IsoPassTimeForTest", CclIsoPassTimeForTest);
 	lua_register(Lua, "FogStateForTest", CclFogStateForTest);
 	lua_register(Lua, "UnitScreenForTest", CclUnitScreenForTest);
 	lua_register(Lua, "SetViewMode", CclSetViewMode);

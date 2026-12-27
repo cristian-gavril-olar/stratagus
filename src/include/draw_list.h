@@ -77,6 +77,12 @@ const CUnit *CurrentUnit();
 /// D15-D17: draw the outlines of the covered parts of mobile units, after the world and fog.
 void DrawOutlines();
 
+/// The solid pixels of an item's picture frame (kept between frames).
+const Mask &SolidOf(const Item &item);
+
+/// A graphic was freed or resized: the kept shapes are no longer good.
+void ForgetShapes();
+
 /// Test support: the earlier dark outer edge instead of the cream one.
 extern bool DarkOutline;
 /// Test support: draw no outline at all, to find the pixels the pass changes.
