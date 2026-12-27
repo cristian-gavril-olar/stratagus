@@ -354,6 +354,25 @@ static int CclSelectedForTest(lua_State *l)
 	return n;
 }
 
+// R3: the view mode as a validated name for the saved setting. Unlike the test hook, these are part of the game's API.
+// GetViewMode() returns "classic" or "iso". SetViewMode(name) accepts only the names in ViewModeChoices(), otherwise errors.
+static int CclGetViewMode(lua_State *l)
+{
+	lua_pushstring(l, Projection::CurrentViewMode == Projection::ViewMode::Iso ? "iso" : "classic");
+	return 1;
+}
+
+static int CclSetViewMode(lua_State *l)
+{
+	const std::string name(LuaToString(l, 1));
+	Projection::ViewMode mode = Projection::ViewMode::Classic;
+	if (!Projection::ParseViewMode(name.c_str(), mode)) {
+		LuaError(l, "SetViewMode: unknown view mode; valid values: classic, iso");
+	}
+	Projection::CurrentViewMode = mode;
+	return 0;
+}
+
 // R4 test hook only: SetViewModeForTest("iso") or ("classic"). The game's own scripts never call it; the default is Classic.
 static int CclSetViewModeForTest(lua_State *l)
 {
@@ -2781,6 +2800,8 @@ void ScriptRegister()
 	lua_register(Lua, "SaveScreenshotPNG", CclSaveScreenshotPNG);
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
 	lua_register(Lua, "SetViewModeForTest", CclSetViewModeForTest);
+	lua_register(Lua, "GetViewMode", CclGetViewMode);
+	lua_register(Lua, "SetViewMode", CclSetViewMode);
 	lua_register(Lua, "PickTileForTest", CclPickTileForTest);
 	lua_register(Lua, "TileScreenCenterForTest", CclTileScreenCenterForTest);
 	lua_register(Lua, "ViewportStateForTest", CclViewportStateForTest);
