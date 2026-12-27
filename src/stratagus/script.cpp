@@ -395,6 +395,19 @@ static int CclSoundPlaceForTest(lua_State *l)
 	return 2;
 }
 
+// S8 test hook only: a screen pixel of a unit's outline in the last frame, or nothing.
+static int CclOutlinePixelForTest(lua_State *l)
+{
+	LuaCheckArgs(l, 1);
+	PixelPos p;
+	if (!DrawList::OutlinePixelOf(UnitManager->GetSlotUnit(LuaToNumber(l, 1)), p)) {
+		return 0;
+	}
+	lua_pushinteger(l, p.x);
+	lua_pushinteger(l, p.y);
+	return 2;
+}
+
 // R8 test hook only: remove a forest tile the way a finished harvest does.
 static int CclClearWoodTileForTest(lua_State *l)
 {
@@ -3013,6 +3026,7 @@ void ScriptRegister()
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
 	lua_register(Lua, "ScrollForTest", CclScrollForTest);
 	lua_register(Lua, "CursorForTest", CclCursorForTest);
+	lua_register(Lua, "OutlinePixelForTest", CclOutlinePixelForTest);
 	lua_register(Lua, "SetMessageOffset", CclSetMessageOffset);
 	lua_register(Lua, "SoundPlaceForTest", CclSoundPlaceForTest);
 	lua_register(Lua, "MissileCountForTest", CclMissileCountForTest);

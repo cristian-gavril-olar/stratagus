@@ -77,6 +77,9 @@ const CUnit *CurrentUnit();
 /// D15-D17: draw the outlines of the covered parts of mobile units, after the world and fog.
 void DrawOutlines();
 
+/// Test support: the middle one of a unit's outline pixels in the last frame drawn; false if it has none.
+bool OutlinePixelOf(const CUnit &unit, PixelPos &screen);
+
 /// R10: the frontmost unit at a screen point, or nullptr: first an outline pixel (a hidden unit), then an opaque pixel.
 /// skip(unit) lets the caller pass over units it does not want.
 const CUnit *PickAt(const PixelPos &screen, bool (*skip)(const CUnit &));

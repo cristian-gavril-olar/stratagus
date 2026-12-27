@@ -153,6 +153,27 @@ void DrawOutlines()
 	}
 }
 
+bool OutlinePixelOf(const CUnit &unit, PixelPos &screen)
+{
+	for (size_t i = 0; i < Outlines.size(); ++i) {
+		if (List[i].Unit != &unit || Outlines[i].empty()) {
+			continue;
+		}
+		std::vector<size_t> set;
+		for (size_t n = 0; n < Outlines[i].size(); ++n) {
+			if (Outlines[i][n] != None) {
+				set.push_back(n);
+			}
+		}
+		if (!set.empty()) {
+			const size_t n = set[set.size() / 2];
+			screen = PixelPos(List[i].Pos.x + static_cast<int>(n % List[i].Size.x), List[i].Pos.y + static_cast<int>(n / List[i].Size.x));
+			return true;
+		}
+	}
+	return false;
+}
+
 const CUnit *PickAt(const PixelPos &screen, bool (*skip)(const CUnit &))
 {
 	// an outline pixel names the hidden unit, even though the thing over it is in front
