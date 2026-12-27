@@ -140,6 +140,16 @@ void DrawUserDefinedButtons()
 --  Icons
 ----------------------------------------------------------------------------*/
 
+/// The size the bars are measured by. A button that scales its icon can hold a larger picture than the game's own
+/// 46x38; the bars stay where they are with the game's icon, so that the next row does not cover them.
+static PixelSize BarSize(const CUnit &unit, const CUIButton &button)
+{
+	if (button.Style->ScaleIcon) {
+		return {46, 38};
+	}
+	return {unit.Type->Icon.Icon->G->Width, unit.Type->Icon.Icon->G->Height};
+}
+
 /**
 **  Draw life bar of a unit at x,y.
 **  Placed under icons on top-panel.
@@ -148,8 +158,11 @@ void DrawUserDefinedButtons()
 **  @param x     Screen X position of icon
 **  @param y     Screen Y position of icon
 */
-static void UiDrawLifeBar(const CUnit &unit, int x, int y)
+static void UiDrawLifeBar(const CUnit &unit, const CUIButton &button)
 {
+	int x = button.X;
+	int y = button.Y;
+	const PixelSize size = BarSize(unit, button);
 	// FIXME: add icon borders
 	int hBar, hAll;
 	if (Preference.IconsShift) {
@@ -162,11 +175,11 @@ static void UiDrawLifeBar(const CUnit &unit, int x, int y)
 		hBar = 5;
 		hAll = 7;
 	}
-	y += unit.Type->Icon.Icon->G->Height;
+	y += size.y;
 	y += UI.LifeBarYOffset;
 	if (UI.LifeBarBorder) {
 		Video.FillRectangleClip(ColorBlack, x - 4, y + 2,
-								unit.Type->Icon.Icon->G->Width + 8, hAll);
+								size.x + 8, hAll);
 	}
 
 	if (unit.Variable[HP_INDEX].Value) {
@@ -180,7 +193,7 @@ static void UiDrawLifeBar(const CUnit &unit, int x, int y)
 		}
 		color = UI.LifeBarColorsInt[i];
 
-		f = (f * (unit.Type->Icon.Icon->G->Width + 6)) / 100;
+		f = (f * (size.x + 6)) / 100;
 		Video.FillRectangleClip(color, x - 2 + UI.LifeBarPadding, y + 4 + UI.LifeBarPadding,
 			std::max(f - 2 - UI.LifeBarPadding * 2, 0), hBar - UI.LifeBarPadding);
 	}
@@ -194,15 +207,18 @@ static void UiDrawLifeBar(const CUnit &unit, int x, int y)
 **  @param x     Screen X position of icon
 **  @param y     Screen Y position of icon
 */
-static void UiDrawManaBar(const CUnit &unit, int x, int y)
+static void UiDrawManaBar(const CUnit &unit, const CUIButton &button)
 {
+	const int x = button.X;
+	int y = button.Y;
+	const PixelSize size = BarSize(unit, button);
 	// FIXME: add icon borders
-	y += unit.Type->Icon.Icon->G->Height;
-	Video.FillRectangleClip(ColorBlack, x, y + 3, unit.Type->Icon.Icon->G->Width, 4);
+	y += size.y;
+	Video.FillRectangleClip(ColorBlack, x, y + 3, size.x, 4);
 
 	if (unit.Stats->Variables[MANA_INDEX].Max) {
 		int f = (100 * unit.Variable[MANA_INDEX].Value) / unit.Variable[MANA_INDEX].Max;
-		f = (f * (unit.Type->Icon.Icon->G->Width)) / 100;
+		f = (f * (size.x)) / 100;
 		Video.FillRectangleClip(ColorBlue, x + 1, y + 3 + 1, f, 2);
 	}
 }
@@ -508,10 +524,11 @@ static void DrawUnitInfo_transporter(const CUnit &unit)
 		const PixelPos posIcon(UI.TransportingButtons[j].X, UI.TransportingButtons[j].Y);
 		icon.DrawContainedIcon(*UI.TransportingButtons[j].Style, flag, posIcon, "", *uins);
 		int lastOccupiedButton = j + uins->Type->BoardSize - 1;
-		const PixelPos pos = PixelPos(UI.TransportingButtons[lastOccupiedButton].X, UI.TransportingButtons[lastOccupiedButton].Y);
-		UiDrawLifeBar(*uins, pos.x, pos.y);
+		const CUIButton &button = UI.TransportingButtons[lastOccupiedButton];
+		const PixelPos pos = PixelPos(button.X, button.Y);
+		UiDrawLifeBar(*uins, button);
 		if (!uins->Type->CanCastSpell.empty() && uins->Variable[MANA_INDEX].Max) {
-			UiDrawManaBar(*uins, pos.x, pos.y);
+			UiDrawManaBar(*uins, button);
 		}
 		if (ButtonAreaUnderCursor == ButtonArea::Transporting) {
 			for (int sub_j = j; sub_j <= lastOccupiedButton; sub_j++) {
@@ -1229,7 +1246,7 @@ static void InfoPanel_draw_multiple_selection()
 						  (ButtonAreaUnderCursor == ButtonArea::Selected && ButtonUnderCursor == (int)i) ?
 						  (IconActive | (MouseButtons & LeftButton)) : 0,
 						  pos, "", *Selected[i]);
-		UiDrawLifeBar(*Selected[i], UI.SelectedButtons[i].X, UI.SelectedButtons[i].Y);
+		UiDrawLifeBar(*Selected[i], UI.SelectedButtons[i]);
 
 		if (ButtonAreaUnderCursor == ButtonArea::Selected && ButtonUnderCursor == (int) i) {
 			UI.StatusLine.Set(Selected[i]->Type->Name);
