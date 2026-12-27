@@ -554,28 +554,32 @@ static std::vector<WorldItem> WorldItems(const CViewport &vp, const std::vector<
 		return items;
 	}
 	const int H = Projection::DiamondHeight(Projection::CurrentWorldScale);
+	long long rank = 0;
 	for (WorldItem &item : items) {
 		const CUnit &unit = *item.Unit;
-		const Vec2i &p = unit.tilePos;
-		item.Placed.foot = {p.x, p.y, p.x + unit.Type->TileWidth, p.y + unit.Type->TileHeight};
+		// where the unit is drawn, in map pixels (R7): live, or as remembered in fog
+		item.Placed.foot = IsoFootprint(unit);
+		const Projection::Footprint &foot = item.Placed.foot;
 		// a generous box around the unit's picture: an extra relation costs little, a missing one is visible
-		const PixelPos c = vp.MapToScreenPixelPos(unit.GetMapPixelPosCenter());
+		const PixelPos c = vp.MapToScreenPixelPos(PixelPos((foot.x0 + foot.x1) / 2, (foot.y0 + foot.y1) / 2));
 		const int reach = std::max({unit.Type->Width, unit.Type->Height, unit.Type->TileWidth * 64}) * H / 32;
 		item.Placed.left = c.x - reach;
 		item.Placed.right = c.x + reach;
 		item.Placed.top = c.y - reach;
 		item.Placed.bottom = c.y + reach;
-		// depth first, so that a unit is drawn after an upright at the same depth
-		item.Number = (static_cast<long long>(item.Placed.foot.x1 + item.Placed.foot.y1) << 32) + (1 << 24) + UnitNumber(unit);
+		item.Placed.keep = rank;
+		item.Number = rank++;
 	}
 	for (const Upright::Item &upright : uprights) {
 		WorldItem item;
 		item.Tree = upright;
 		item.Level = Projection::IsoBandLevel(40, 40, false, false);
 		const Vec2i &p = upright.Tile;
-		item.Placed = {{p.x, p.y, p.x + 1, p.y + 1}, upright.Pos.x, upright.Pos.y,
+		const int tile = Projection::TilePixels;
+		item.Placed = {{p.x * tile, p.y * tile, (p.x + 1) * tile, (p.y + 1) * tile}, upright.Pos.x, upright.Pos.y,
 		               upright.Pos.x + upright.Size.x, upright.Pos.y + upright.Size.y};
-		item.Number = (static_cast<long long>(p.x + p.y + 2) << 32) + p.x;
+		// ahead of the units in the base order, so that on a tie the unit is drawn over the upright
+		item.Number = (static_cast<long long>(p.x + p.y) << 16) + p.x - (1LL << 40);
 		items.push_back(item);
 	}
 	Projection::SortByRelation(items,

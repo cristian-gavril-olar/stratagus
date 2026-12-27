@@ -728,3 +728,40 @@ TEST_CASE("R8 sort: a dense forest with units keeps every touching pair in footp
 	CHECK(wrong == 0);
 	CHECK(ms < 50.0); // the frame-time limit is measured by R17 on the release build
 }
+
+TEST_CASE("R8 PlacedOrder: a unit half a tile into its step is ordered where it is drawn")
+{
+	// tree on tile (10,10); the unit walks into tile (11,9) and is half a tile short of it
+	const Projection::Placed treeTiles{{10, 10, 11, 11}, 0, 0, 64, 96};
+	const Projection::Placed unitTiles{{11, 9, 12, 10}, 0, 0, 72, 72};
+	CHECK(Projection::PlacedOrder(unitTiles, treeTiles) == 0); // whole tiles cannot tell
+	const Projection::Placed treePixels{{320, 320, 352, 352}, 0, 0, 64, 96};
+	const Projection::Placed unitPixels{{336, 288, 368, 320}, 0, 0, 72, 72};
+	CHECK(Projection::PlacedOrder(unitPixels, treePixels) == -1);
+}
+
+TEST_CASE("R8 sort: units keep their order when uprights join them")
+{
+	std::vector<Projection::Placed> units;
+	for (int i = 0; i < 12; ++i) {
+		const int x = 320 + (i % 4) * 24, y = 320 + (i / 4) * 24;
+		units.push_back({{x, y, x + 32, y + 32}, 0, 0, 100, 100, i});
+	}
+	std::vector<Projection::Placed> mixed = units;
+	for (int i = 0; i < 6; ++i) {
+		const int x = 288 + i * 32, y = 416 - i * 32;
+		mixed.push_back({{x, y, x + 32, y + 32}, 0, 0, 100, 100, -1});
+	}
+	Projection::SortByRelation(mixed,
+	                           [](const Projection::Placed &) { return 40; },
+	                           [](const Projection::Placed &p) { return p.keep; },
+	                           [](const Projection::Placed &p) { return p; },
+	                           [](const Projection::Placed &a, const Projection::Placed &b) { return Projection::PlacedOrder(a, b); });
+	long long last = -1;
+	for (const Projection::Placed &p : mixed) {
+		if (p.keep >= 0) {
+			CHECK(p.keep > last);
+			last = p.keep;
+		}
+	}
+}

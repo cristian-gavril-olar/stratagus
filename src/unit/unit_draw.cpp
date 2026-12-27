@@ -1106,7 +1106,7 @@ static int IsoEffectiveLevel(const CUnit &unit)
 }
 
 /// R7 (D6, Iso): the unit's footprint in map pixels, from its sub-tile position (IX, IY), so a moving unit is ordered where it is.
-static Projection::Footprint IsoFootprint(const CUnit &unit)
+Projection::Footprint IsoFootprint(const CUnit &unit)
 {
 	const bool live = IsoUsesLiveState(unit);
 	const Vec2i tile = live ? unit.tilePos : unit.Seen.tilePos;
