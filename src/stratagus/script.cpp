@@ -377,6 +377,17 @@ static int CclMinimapScreenForTest(lua_State *l)
 	return 2;
 }
 
+// R12.1 test hook only: clear a tree, rock or wall as a harvest or an attack would, wherever it is.
+static int CclClearTileForTest(lua_State *l)
+{
+	LuaCheckArgs(l, 2);
+	const Vec2i pos(LuaToNumber(l, 1), LuaToNumber(l, 2));
+	if (Map.Info.IsPointOnMap(pos)) {
+		Map.ClearTile(pos);
+	}
+	return 0;
+}
+
 // R9.1 test hook only: how many missiles are in flight.
 static int CclMissileCountForTest(lua_State *l)
 {
@@ -3077,6 +3088,7 @@ void ScriptRegister()
 	lua_register(Lua, "SetMessageOffset", CclSetMessageOffset);
 	lua_register(Lua, "SoundPlaceForTest", CclSoundPlaceForTest);
 	lua_register(Lua, "MissileCountForTest", CclMissileCountForTest);
+	lua_register(Lua, "ClearTileForTest", CclClearTileForTest);
 	lua_register(Lua, "MinimapScreenForTest", CclMinimapScreenForTest);
 	lua_register(Lua, "SetEdgePassForTest", CclSetEdgePassForTest);
 	lua_register(Lua, "HitWallForTest", CclHitWallForTest);
