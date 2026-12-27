@@ -567,7 +567,6 @@ static std::vector<WorldItem> WorldItems(const CViewport &vp, const std::vector<
 		item.Placed.right = c.x + reach;
 		item.Placed.top = c.y - reach;
 		item.Placed.bottom = c.y + reach;
-		item.Placed.keep = rank;
 		item.Number = rank++;
 	}
 	for (const Upright::Item &upright : uprights) {

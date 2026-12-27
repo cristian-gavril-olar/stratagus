@@ -19,6 +19,7 @@
 
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <vector>
 
 #include "map.h"
@@ -740,28 +741,124 @@ TEST_CASE("R8 PlacedOrder: a unit half a tile into its step is ordered where it 
 	CHECK(Projection::PlacedOrder(unitPixels, treePixels) == -1);
 }
 
-TEST_CASE("R8 sort: units keep their order when uprights join them")
+TEST_CASE("R8 sort: units that footprints order keep that order when uprights join them")
 {
-	std::vector<Projection::Placed> units;
+	std::vector<std::pair<Projection::Placed, int>> units; // the second: index among the units, or -1
 	for (int i = 0; i < 12; ++i) {
 		const int x = 320 + (i % 4) * 24, y = 320 + (i / 4) * 24;
-		units.push_back({{x, y, x + 32, y + 32}, 0, 0, 100, 100, i});
+		units.push_back({{{x, y, x + 32, y + 32}, 0, 0, 100, 100}, i});
 	}
-	std::vector<Projection::Placed> mixed = units;
+	auto mixed = units;
 	for (int i = 0; i < 6; ++i) {
 		const int x = 288 + i * 32, y = 416 - i * 32;
-		mixed.push_back({{x, y, x + 32, y + 32}, 0, 0, 100, 100, -1});
+		mixed.push_back({{{x, y, x + 32, y + 32}, 0, 0, 100, 100}, -1});
 	}
+	using Entry = std::pair<Projection::Placed, int>;
 	Projection::SortByRelation(mixed,
-	                           [](const Projection::Placed &) { return 40; },
-	                           [](const Projection::Placed &p) { return p.keep; },
-	                           [](const Projection::Placed &p) { return p; },
+	                           [](const Entry &) { return 40; },
+	                           [](const Entry &e) { return e.second; },
+	                           [](const Entry &e) { return e.first; },
 	                           [](const Projection::Placed &a, const Projection::Placed &b) { return Projection::PlacedOrder(a, b); });
-	long long last = -1;
-	for (const Projection::Placed &p : mixed) {
-		if (p.keep >= 0) {
-			CHECK(p.keep > last);
-			last = p.keep;
+	for (size_t i = 0; i < mixed.size(); ++i) {
+		for (size_t j = i + 1; j < mixed.size(); ++j) {
+			if (mixed[i].second >= 0 && mixed[j].second >= 0) {
+				CHECK(Projection::FootprintOrder(mixed[i].first.foot, mixed[j].first.foot) != 1);
+			}
 		}
 	}
+}
+
+TEST_CASE("R8 sort: crowds near trees, a hall and a wall keep every touching pair in footprint order")
+{
+	// Random scenes on 14 x 14 tiles in map pixels, as the viewport builds them: units (half of them mid step), trees,
+	// one 4 x 4 hall and a wall line. The relation sees generous boxes around units; the check compares real pictures.
+	struct Thing {
+		Projection::Placed placed; // what the sort sees
+		int l, t, r, b;            // the real picture
+		bool unit;
+		long long number;
+	};
+	auto screen = [](int mx, int my, int &sx, int &sy) { sx = mx - my; sy = (mx + my) / 2; };
+	std::mt19937 random(8);
+	int wrong = 0, checked = 0;
+	for (int scene = 0; scene < 500; ++scene) {
+		std::vector<Thing> units, things;
+		bool taken[14][14] = {};
+		auto add = [&](std::vector<Thing> &to, int x0, int y0, int w, int h, int pw, int ph, int drop, bool unit, int reach) {
+			int sx, sy;
+			screen(x0 + w / 2, y0 + h / 2, sx, sy);
+			Thing thing;
+			thing.l = sx - pw / 2; thing.r = sx + pw / 2; thing.t = sy + drop - ph; thing.b = sy + drop;
+			thing.unit = unit;
+			thing.placed = {{x0, y0, x0 + w, y0 + h}, unit ? sx - reach : thing.l, unit ? sy - reach : thing.t,
+			                unit ? sx + reach : thing.r, unit ? sy + reach : thing.b};
+			thing.number = 0;
+			to.push_back(thing);
+		};
+		for (int y = 2; y < 6; ++y) {
+			for (int x = 2; x < 6; ++x) {
+				taken[x][y] = true;
+			}
+		}
+		add(units, 2 * 32, 2 * 32, 128, 128, 256, 256, 64, true, 256);
+		for (int x = 4; x < 11; ++x) { // wall line
+			taken[x][9] = true;
+			add(things, x * 32, 9 * 32, 32, 32, 64, 64, 16, false, 0);
+		}
+		auto freeTile = [&](int &x, int &y) {
+			do {
+				x = random() % 14; y = random() % 14;
+			} while (taken[x][y]);
+			taken[x][y] = true;
+		};
+		for (int i = 0; i < 70; ++i) { // about 40% of the tiles
+			int x, y;
+			freeTile(x, y);
+			add(things, x * 32, y * 32, 32, 32, 64, 96, 16, false, 0);
+		}
+		for (int i = 0; i < 40; ++i) {
+			int x, y;
+			freeTile(x, y);
+			int dx = 0, dy = 0;
+			if (random() % 2 && x + 1 < 14 && !taken[x + 1][y]) {
+				taken[x + 1][y] = true;
+				dx = 1 + random() % 31;
+			}
+			add(units, x * 32 + dx, y * 32 + dy, 32, 32, 72, 72, 20, true, 72);
+			units.back().number = random() % 100000;
+		}
+		// the units-only order first, as FindAndSortUnits gives it
+		Projection::SortByRelation(units,
+		                           [](const Thing &) { return 40; },
+		                           [](const Thing &t) { return t.number; }, // unit numbers have nothing to do with position
+		                           [](const Thing &t) { return t.placed.foot; },
+		                           [](const Projection::Footprint &a, const Projection::Footprint &b) { return Projection::FootprintOrder(a, b); });
+		long long rank = 0;
+		for (Thing &u : units) {
+			u.number = rank++;
+		}
+		for (Thing &t : things) {
+			t.number = t.placed.foot.x1 + t.placed.foot.y1 - (1LL << 40);
+		}
+		things.insert(things.end(), units.begin(), units.end());
+		Projection::SortByRelation(things,
+		                           [](const Thing &) { return 40; },
+		                           [](const Thing &t) { return t.number; },
+		                           [](const Thing &t) { return t.placed; },
+		                           [](const Projection::Placed &a, const Projection::Placed &b) { return Projection::PlacedOrder(a, b); });
+		for (size_t i = 0; i < things.size(); ++i) {
+			for (size_t j = i + 1; j < things.size(); ++j) {
+				const Thing &first = things[i], &later = things[j];
+				if (first.r <= later.l || later.r <= first.l || first.b <= later.t || later.b <= first.t) {
+					continue;
+				}
+				const int order = Projection::FootprintOrder(first.placed.foot, later.placed.foot);
+				checked += order != 0;
+				wrong += order == 1; // the one drawn later is behind
+			}
+		}
+	}
+	std::printf("R8 crowd: %d wrong of %d ordered touching pairs\n", wrong, checked);
+	CHECK(checked > 10000);
+	CHECK(wrong == 0);
 }

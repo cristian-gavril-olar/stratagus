@@ -206,7 +206,6 @@ void SortIsoByFootprint(std::vector<T> &items, LevelFn level, NumberFn number, F
 struct Placed {
 	Footprint foot;
 	int left, top, right, bottom;
-	long long keep = -1; ///< units: rank in the units-only order, which must not change when an upright comes on screen
 };
 
 /// R8 (D6): FootprintOrder for pictures that touch on screen; 0 for those that do not, whose order cannot be seen.
@@ -215,9 +214,6 @@ inline int PlacedOrder(const Placed &a, const Placed &b)
 {
 	if (a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top) {
 		return 0;
-	}
-	if (a.keep >= 0 && b.keep >= 0) {
-		return a.keep < b.keep ? -1 : 1;
 	}
 	return FootprintOrder(a.foot, b.foot);
 }
