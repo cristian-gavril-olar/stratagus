@@ -1339,3 +1339,9 @@ void FreeBurningBuildingFrames()
 }
 
 //@}
+
+/// R9.1 test hook: missiles in flight.
+int MissileCountForTest()
+{
+	return GlobalMissiles.size();
+}

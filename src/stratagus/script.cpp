@@ -375,6 +375,15 @@ static int CclMinimapScreenForTest(lua_State *l)
 	return 2;
 }
 
+// R9.1 test hook only: how many missiles are in flight.
+static int CclMissileCountForTest(lua_State *l)
+{
+	LuaCheckArgs(l, 0);
+	extern int MissileCountForTest();
+	lua_pushinteger(l, MissileCountForTest());
+	return 1;
+}
+
 // R8 test hook only: remove a forest tile the way a finished harvest does.
 static int CclClearWoodTileForTest(lua_State *l)
 {
@@ -2982,6 +2991,7 @@ void ScriptRegister()
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
 	lua_register(Lua, "ScrollForTest", CclScrollForTest);
 	lua_register(Lua, "CursorForTest", CclCursorForTest);
+	lua_register(Lua, "MissileCountForTest", CclMissileCountForTest);
 	lua_register(Lua, "MinimapScreenForTest", CclMinimapScreenForTest);
 	lua_register(Lua, "SetEdgePassForTest", CclSetEdgePassForTest);
 	lua_register(Lua, "HitWallForTest", CclHitWallForTest);

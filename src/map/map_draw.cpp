@@ -641,7 +641,11 @@ static bool MayStandOverUnexplored(const DrawList::Item &item, bool &dim)
 		return (unit.Player == ThisPlayer || ThisPlayer->IsTeamed(unit) || unit.IsVisibleOnMap(*ThisPlayer))
 		       && !HiddenByIsoFog(unit);
 	}
-	const bool live = unit.IsVisible(*ThisPlayer) || unit.Seen.Type == nullptr;
+	const bool live = unit.IsVisible(*ThisPlayer);
+	// a building is allowed only if this player sees it now or has really seen it
+	if (!live && (unit.Seen.Type == nullptr || !(unit.Seen.ByPlayer & (1 << ThisPlayer->Index)))) {
+		return false;
+	}
 	const CUnitType &type = live ? *unit.Type : *unit.Seen.Type;
 	const Vec2i at = live ? unit.tilePos : unit.Seen.tilePos;
 	bool explored = false;
