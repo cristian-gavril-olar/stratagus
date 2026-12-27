@@ -992,6 +992,9 @@ void CUnit::Draw(const CViewport &vp) const
 		           GameCycle);
 		return;
 	}
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso && !type->Building) {
+		frame = Projection::IsoFacingFrame(frame, type->NumDirections); // D4: only the drawing turns
+	}
 
 
 	if (state == 1 && constructed && cframe) {

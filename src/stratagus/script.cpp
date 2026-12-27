@@ -349,7 +349,7 @@ static int CclDrawListForTest(lua_State *l)
 		const DrawList::Item &item = items[i];
 		const std::string text = (item.Unit ? item.Unit->Type->Ident : std::string("upright")) + ":" + std::to_string(item.Frame) + ":" + std::to_string(item.Pos.x)
 		                         + ":" + std::to_string(item.Pos.y) + ":" + std::to_string(item.Size.x) + ":" + std::to_string(item.Size.y)
-		                         + ":" + (item.Occluder ? "1" : "0") + ":" + (item.Outlined ? "1" : "0");
+		                         + ":" + (item.Occluder ? "1" : "0") + ":" + (item.Outlined ? "1" : "0") + ":" + (item.Mirrored ? "1" : "0");
 		lua_pushstring(l, text.c_str());
 		lua_rawseti(l, -2, i + 1);
 	}

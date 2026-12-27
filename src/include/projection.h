@@ -245,6 +245,22 @@ struct TileRows {
 	int End(int row) const { return std::min(highA - 2 * row - 1, 2 * row + 2 - lowB); }
 };
 
+/// D4: the frame to draw in Iso for a unit whose stored frame is `frame`. Map north points up and right on screen, so
+/// the picture is the next of the eight facings clockwise. Frames hold five columns (N, NE, E, SE, S) per animation step
+/// and a negative number -n-1 means frame n mirrored (SW, W, NW). Units without eight directions are not turned.
+inline int IsoFacingFrame(int frame, int numDirections)
+{
+	if (numDirections != 8) {
+		return frame;
+	}
+	const bool mirrored = frame < 0;
+	const int stored = mirrored ? -frame - 1 : frame;
+	const int step = stored / 5 * 5;
+	const int column = stored % 5;
+	const int facing = ((mirrored ? 8 - column : column) + 1) % 8;
+	return facing <= 4 ? step + facing : -(step + 8 - facing) - 1;
+}
+
 /// Map pixels per tile edge. Must equal the engine's PixelTileSize (checked by the tests).
 inline constexpr int TilePixels = 32;
 

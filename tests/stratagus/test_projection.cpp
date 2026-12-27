@@ -887,3 +887,15 @@ TEST_CASE("R9 TileRows: the filled pixels are exactly those ScreenToMap gives th
 		}
 	}
 }
+
+TEST_CASE("R6 IsoFacingFrame: every facing turns one step clockwise and keeps its animation step")
+{
+	auto encode = [](int step, int facing) { return facing <= 4 ? step * 5 + facing : -(step * 5 + 8 - facing) - 1; };
+	for (int step = 0; step < 13; ++step) {
+		for (int facing = 0; facing < 8; ++facing) {
+			CHECK(Projection::IsoFacingFrame(encode(step, facing), 8) == encode(step, (facing + 1) % 8));
+		}
+	}
+	CHECK(Projection::IsoFacingFrame(3, 1) == 3);
+	CHECK(Projection::IsoFacingFrame(-1, 4) == -1);
+}
