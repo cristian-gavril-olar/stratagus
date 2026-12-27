@@ -5,6 +5,9 @@
 #include "iso_ground.h"
 
 #include "iso_overlay.h"
+#include "player.h"
+#include "replay.h"
+#include "settings.h"
 #include "map.h"
 #include "projection.h"
 #include "tileset.h"
@@ -64,6 +67,27 @@ Ground GroundOf(const std::string corners[4], const std::string &first)
 	return ground;
 }
 
+std::string WallGround(const std::string neighbours[4])
+{
+	std::string best;
+	int bestCount = 0;
+	bool tie = false;
+	for (int i = 0; i < 4; ++i) {
+		if (neighbours[i].empty()) {
+			continue;
+		}
+		const int count = std::count(neighbours, neighbours + 4, neighbours[i]);
+		if (count > bestCount) {
+			best = neighbours[i];
+			bestCount = count;
+			tie = false;
+		} else if (count == bestCount && neighbours[i] != best) {
+			tie = true;
+		}
+	}
+	return bestCount == 0 || tie ? "light-grass" : best;
+}
+
 std::string PieceName(const Ground &ground, int variant)
 {
 	if (ground.Second.empty()) {
@@ -100,6 +124,7 @@ struct SurfaceDeleter {
 using Surface = std::unique_ptr<SDL_Surface, SurfaceDeleter>;
 
 std::map<int, Ground> TileGround; ///< by graphic tile
+std::set<int> WallTiles;           ///< graphic tiles of walls, whole or damaged
 std::string TableFor;             ///< the tileset image the table was read from
 int Unmapped = 0;
 std::map<std::string, Surface> Pieces; ///< by size and picture name
@@ -108,6 +133,7 @@ std::map<std::string, int> Variants;   ///< declared pictures of a solid terrain
 void ReadTileset()
 {
 	TileGround.clear();
+	WallTiles.clear();
 	Pieces.clear();
 	Unmapped = 0;
 	TableFor = Map.Tileset.ImageFile;
@@ -132,6 +158,9 @@ void ReadTileset()
 		}
 		const CTileInfo &info = Map.Tileset.getTile(index).tileinfo;
 		TileGround.emplace(Map.Tileset.getGraphicTileFor(index), GroundOf(corners, terrain(info.BaseTerrain)));
+		if (Map.Tileset.getTerrainName(info.BaseTerrain).find("wall") != std::string::npos) {
+			WallTiles.insert(Map.Tileset.getGraphicTileFor(index));
+		}
 	}
 	// the stump of a removed rock is listed in no terrain
 	TileGround.emplace(Map.Tileset.getRemovedRockTile(), Ground{"light-coast", "", 15});
@@ -237,6 +266,36 @@ const SDL_Surface *Piece(const Ground &ground, const Vec2i &tile, int width, int
 	return found->second.get();
 }
 
+/// The ground under a wall, from the neighbours as the player has seen them, so that nothing hidden shows.
+Ground UnderWall(const Vec2i &tile)
+{
+	const Vec2i offsets[4] = {Vec2i(0, -1), Vec2i(1, 0), Vec2i(0, 1), Vec2i(-1, 0)};
+	std::string neighbours[4];
+	for (int i = 0; i < 4; ++i) {
+		const Vec2i next = tile + offsets[i];
+		if (!Map.Info.IsPointOnMap(next)) {
+			continue;
+		}
+		const CMapField &mf = *Map.Field(next);
+		if (!ReplayRevealMap && GameSettings.RevealMap == MapRevealModes::cHidden
+			&& mf.playerInfo.TeamVisibilityState(*ThisPlayer) == 0) {
+			continue;
+		}
+		const int seen = ReplayRevealMap ? mf.getGraphicTile() : mf.playerInfo.SeenTile;
+		const auto found = TileGround.find(seen);
+		if (found == TileGround.end() || WallTiles.count(seen)) {
+			continue;
+		}
+		const Ground &ground = found->second;
+		int corners = 0;
+		for (int bit = 0; bit < 4; ++bit) {
+			corners += ground.Mask >> bit & 1;
+		}
+		neighbours[i] = corners >= 2 || ground.Second.empty() ? ground.First : ground.Second;
+	}
+	return Ground{WallGround(neighbours), "", 15};
+}
+
 }
 
 void Draw(const CViewport &vp, const Vec2i &tile, int graphicTile)
@@ -246,7 +305,8 @@ void Draw(const CViewport &vp, const Vec2i &tile, int graphicTile)
 	}
 	const auto found = TileGround.find(graphicTile);
 	static const Ground grass{"light-grass", "", 15};
-	const Ground &ground = found == TileGround.end() ? grass : found->second;
+	const Ground ground = WallTiles.count(graphicTile) ? UnderWall(tile)
+	                      : found == TileGround.end() ? grass : found->second;
 
 	const int H = Projection::DiamondHeight(Projection::CurrentWorldScale);
 	const int W = 2 * H;

@@ -33,6 +33,9 @@ int PieceVariants(const Ground &ground, int declared);
 /// Whether a pixel belongs to the first terrain, by its place in the diamond (0..1 towards right and left corner).
 bool IsFirstAt(int mask, double u, double v);
 
+/// The ground under a wall, from what its four side neighbours show (empty: a wall, off the map or never seen):
+/// the one most of them show; light grass if there is none or a tie.
+std::string WallGround(const std::string neighbours[4]);
 /// How many pictures a solid terrain has (default 1).
 void DefineVariants(const std::string &terrain, int variants);
 /// The first picture name for a graphic tile of the tileset, or empty if the tileset does not list it.

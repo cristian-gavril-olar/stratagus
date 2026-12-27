@@ -44,3 +44,15 @@ TEST_CASE("ISO GROUND the corner of the diamond belongs to its bit")
 		}
 	}
 }
+
+TEST_CASE("ISO GROUND the ground under a wall is what most side neighbours show")
+{
+	const std::string l = "light-grass", d = "dark-grass", c = "light-coast";
+	const std::string most[4] = {d, d, l, ""}, tie[4] = {d, c, d, c}, none[4] = {"", "", "", ""};
+	const std::string one[4] = {"", c, "", ""}, oneEach[4] = {d, c, "", ""};
+	CHECK(IsoGround::WallGround(most) == d);
+	CHECK(IsoGround::WallGround(tie) == l);
+	CHECK(IsoGround::WallGround(none) == l);
+	CHECK(IsoGround::WallGround(one) == c);
+	CHECK(IsoGround::WallGround(oneEach) == l);
+}
