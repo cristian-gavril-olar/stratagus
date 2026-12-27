@@ -66,8 +66,11 @@ void Define(const std::string &classicPath, const PixelSize &size1x, const Pixel
 bool IsActive();
 
 /// Load the replacement for a Classic sprite, if the overlay has one for the current scale. flip: mirror as the original.
+/// teamColour false (effects): the picture is drawn as it is and needs no <name>_team.png.
 void Load(const CGraphic *classic, const std::string &classicPath, const PixelSize &classicSize,
-          const PixelPos &classicOffset, bool flip);
+          const PixelPos &classicOffset, bool flip, bool teamColour = true);
+/// Forget a replacement that turned out not to fit.
+void Remove(const CGraphic *classic);
 /// The replacement for a loaded Classic sprite, or nullptr.
 const Variant *Find(const CGraphic *classic);
 /// D20: a Classic picture drawn in the isometric view writes one "iso-fallback: <path>" line.

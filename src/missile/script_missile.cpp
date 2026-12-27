@@ -205,6 +205,7 @@ void MissileType::Load(lua_State *l)
 		this->SmokePrecision = this->Speed;
 	}
 	if (!file.empty()) {
+		this->File = file;
 		this->G = CGraphic::New(file, this->Width(), this->Height());
 	}
 }

@@ -351,8 +351,10 @@ public:
 
 	/// load the graphics for a missile type
 	void LoadMissileSprite();
+	void LoadIsoPicture();
 	void Init();
-	void DrawMissileType(int frame, const PixelPos &pos) const;
+	/// picture: the sheet to draw from, the type's own if null
+	void DrawMissileType(int frame, const PixelPos &pos, CGraphic *picture = nullptr) const;
 
 	void Load(lua_State *l);
 
@@ -405,6 +407,7 @@ public:
 	mutable LuaCallback<void(int attackerSlot, int targetSlot, int damage)> OnImpact; /// called when
 
 	// --- FILLED UP ---
+	std::string File;            /// the picture as the definition names it
 	std::shared_ptr<CGraphic> G; /// missile graphic
 };
 

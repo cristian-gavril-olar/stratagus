@@ -888,6 +888,17 @@ TEST_CASE("R9 TileRows: the filled pixels are exactly those ScreenToMap gives th
 	}
 }
 
+TEST_CASE("A6.1 IsoMissileFrame: five-column missiles turn like units, the others do not")
+{
+	CHECK(Projection::IsoMissileFrame(0, 9) == 1);   // flying north on the map: the north-east picture
+	CHECK(Projection::IsoMissileFrame(2, 9) == 3);   // east: south-east
+	CHECK(Projection::IsoMissileFrame(4, 9) == -4);  // south: column 3 mirrored (south-west)
+	CHECK(Projection::IsoMissileFrame(-2, 9) == 0);  // north-west: north
+	CHECK(Projection::IsoMissileFrame(7, 8) == 8);   // second animation row
+	CHECK(Projection::IsoMissileFrame(3, 1) == 3);
+	CHECK(Projection::IsoMissileFrame(3, 32) == 3);
+}
+
 TEST_CASE("R6 IsoFacingFrame: every facing turns one step clockwise and keeps its animation step")
 {
 	auto encode = [](int step, int facing) { return facing <= 4 ? step * 5 + facing : -(step * 5 + 8 - facing) - 1; };
