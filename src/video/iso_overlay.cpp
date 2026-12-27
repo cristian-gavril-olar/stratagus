@@ -189,16 +189,32 @@ void Load(const CGraphic *classic, const std::string &classicPath, const PixelSi
 		}
 		return graphic;
 	};
-	variant.Sprite = load(file);
 	// D12/D13: a full-colour picture has no palette to carry the team colour, so it needs <name>_team.png
-	if (variant.Sprite->getSurface()->format->BytesPerPixel != 1) {
-		const fs::path mask = file.parent_path() / (file.stem().generic_string() + "_team.png");
-		if (fs::exists(mask)) {
-			variant.Mask = load(mask);
-		} else {
-			printf("iso-team-mask-missing: %s\n", file.generic_string().c_str());
+	auto withMask = [&](const fs::path &picture, Variant made) {
+		made.Sprite = load(picture);
+		if (made.Sprite->getSurface()->format->BytesPerPixel != 1) {
+			const fs::path mask = picture.parent_path() / (picture.stem().generic_string() + "_team.png");
+			if (fs::exists(mask)) {
+				made.Mask = load(mask);
+			} else {
+				printf("iso-team-mask-missing: %s\n", picture.generic_string().c_str());
+			}
 		}
-	}
+		return made;
+	};
+	const Variant base = variant;
+	variant = withMask(file, base);
+	// optional sheets of a building, keyed by their own picture so that they are drawn like any other replacement
+	auto extra = [&](const char *suffix) -> std::shared_ptr<CPlayerColorGraphic> {
+		const fs::path sheet = file.parent_path() / (file.stem().generic_string() + suffix + file.extension().generic_string());
+		if (!fs::exists(sheet)) {
+			return nullptr;
+		}
+		const Variant made = withMask(sheet, base);
+		Variants[made.Sprite.get()] = made;
+		return made.Sprite;
+	};
+	variant.Build = extra("_build");
 	Variants[classic] = variant;
 }
 

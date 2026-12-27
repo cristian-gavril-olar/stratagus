@@ -35,6 +35,9 @@ struct Variant {
 	std::shared_ptr<CPlayerColorGraphic> Mask; ///< D12: team colour of a full-colour picture, or null
 	PixelSize Size;    ///< frame size at the current scale
 	PixelPos Offset;   ///< sprite offset at the current scale
+	/// A building's construction sheet, <name>_build.png: one frame for each entry of its construction, or null.
+	/// It is a picture of its own: Find() gives it the same size, offset and mask rules.
+	std::shared_ptr<CPlayerColorGraphic> Build;
 };
 
 /// R8: a picture of a terrain kind ("forest", "rock"), standing on a tile.

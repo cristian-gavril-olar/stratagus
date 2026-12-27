@@ -37,6 +37,8 @@
 
 #include "construct.h"
 
+#include "iso_overlay.h"
+
 #include <algorithm>
 #include <vector>
 
@@ -92,6 +94,7 @@ void CConstruction::Load(bool force)
 		this->Sprite = CPlayerColorGraphic::New(file, this->Width, this->Height);
 		this->Sprite->Load();
 		this->Sprite->Flip();
+		IsoOverlay::Load(this->Sprite.get(), this->File.File, PixelSize(this->Width, this->Height), PixelPos(0, 0), true);
 	}
 	file = this->ShadowFile.File;
 	this->ShadowWidth = this->ShadowFile.Width;

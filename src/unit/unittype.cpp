@@ -828,6 +828,11 @@ void DrawUnitType(const CUnitType &type, CPlayerColorGraphic *sprite, int colorI
 			fullColour = sprite->getSurface()->format->BytesPerPixel != 1;
 			size = variant->Size;
 			offset = variant->Offset;
+			// a replacement with fewer frames than the original (one finished building while it upgrades)
+			// shows its first frame: never read past the end of the sheet
+			if ((frame < 0 ? -frame - 1 : frame) >= sprite->NumFrames) {
+				frame = 0;
+			}
 		} else {
 			IsoOverlay::NoteFallback(sprite);
 		}

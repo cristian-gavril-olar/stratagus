@@ -832,6 +832,32 @@ static void DrawInformations(const CUnit &unit, const CUnitType &type, const Pix
 }
 
 /**
+**  The isometric replacement for a building under construction: the building's own construction sheet (one frame for
+**  each entry), else the replacement of the sheet the entry names (the shared site, or the building's picture).
+**
+**  @return  The picture for DrawUnitType and its frame, or nullptr: draw the original.
+*/
+static CPlayerColorGraphic *IsoConstructionPicture(const CUnitType &type, const CConstructionFrame &cframe, int &frame)
+{
+	if (Projection::CurrentViewMode != Projection::ViewMode::Iso) {
+		return nullptr;
+	}
+	const IsoOverlay::Variant *building = IsoOverlay::Find(type.Sprite.get());
+	if (building != nullptr && building->Build != nullptr) {
+		const auto entry = static_cast<int>(&cframe - type.Construction->Frames.data());
+		if (entry < building->Build->NumFrames) {
+			frame = entry;
+			return building->Build.get();
+		}
+	}
+	if (cframe.File == ConstructionFileType::Construction) {
+		CPlayerColorGraphic *site = type.Construction->Sprite.get();
+		return IsoOverlay::Find(site) != nullptr ? site : nullptr;
+	}
+	return building != nullptr ? type.Sprite.get() : nullptr;
+}
+
+/**
 **  Draw construction shadow.
 **
 **  @param unit    Unit pointer.
@@ -883,7 +909,7 @@ static void DrawConstruction(const int player, const CConstructionFrame &cframe,
 	PixelPos pos = screenPos;
 	if (cframe.File == ConstructionFileType::Construction) {
 		CConstruction &construction = *type.Construction;
-		IsoOverlay::NoteFallback(construction.Sprite.get()); // construction pictures have no replacement yet (R13)
+		IsoOverlay::NoteFallback(construction.Sprite.get());
 		pos.x -= construction.Width / 2;
 		pos.y -= construction.Height / 2;
 #ifdef DYNAMIC_LOAD
@@ -997,7 +1023,17 @@ void CUnit::Draw(const CViewport &vp) const
 	}
 
 
-	if (state == 1 && constructed && cframe) {
+	int buildFrame = frame;
+	CPlayerColorGraphic *buildPicture = state == 1 && constructed && cframe
+	                                    ? IsoConstructionPicture(*type, *cframe, buildFrame) : nullptr;
+	// a replacement building picture carries its own shadow: never the original's under it
+	const bool newArt = buildPicture != nullptr
+	                    || (type->Building && Projection::CurrentViewMode == Projection::ViewMode::Iso
+	                        && !(state == 1 && constructed && cframe) && IsoOverlay::Find(type->Sprite.get()) != nullptr);
+
+	if (newArt) {
+		// nothing
+	} else if (state == 1 && constructed && cframe) {
 		DrawConstructionShadow(*type, *cframe, frame, screenPos);
 	} else {
 		if (action != UnitAction::Die) {
@@ -1039,7 +1075,9 @@ void CUnit::Draw(const CViewport &vp) const
 	// Buildings under construction/upgrade/ready.
 	//
 	if (state == 1) {
-		if (constructed && cframe) {
+		if (buildPicture != nullptr) {
+			DrawUnitType(*type, buildPicture, GameSettings.Presets[player].PlayerColor, buildFrame, screenPos);
+		} else if (constructed && cframe) {
 			const PixelPos pos(screenPos + (type->GetPixelSize()) / 2);
 			DrawConstruction(GameSettings.Presets[player].PlayerColor, *cframe, *type, frame, pos);
 		} else {
