@@ -557,15 +557,16 @@ void Missile::DrawMissile(const CViewport &vp) const
 				}
 				// D4: only the drawing turns, so that the picture points along its flight on the screen
 				const int frame = Projection::IsoMissileFrame(this->SpriteFrame, this->Type->NumDirections);
-				if (const IsoOverlay::Variant *variant = IsoOverlay::Find(Type->G.get())) {
-					// centred on the screen point of the missile's centre
-					const PixelPos centre = vp.MapToScreenPixelPos(this->position + this->Type->size / 2);
-					this->Type->DrawMissileType(frame, centre - PixelDiff(variant->Size.x / 2, variant->Size.y / 2) + variant->Offset,
-					                            variant->Sprite.get());
-				} else {
+				// centred on the screen point of the missile's centre, our picture and the original alike
+				const IsoOverlay::Variant *variant = IsoOverlay::Find(Type->G.get());
+				if (variant == nullptr) {
 					IsoOverlay::NoteFallback(Type->G.get());
-					this->Type->DrawMissileType(frame, screenPixelPos);
 				}
+				const PixelSize size = variant != nullptr ? variant->Size : this->Type->size;
+				const PixelPos offset = variant != nullptr ? variant->Offset : PixelPos(0, 0);
+				const PixelPos centre = vp.MapToScreenPixelPos(this->position + this->Type->size / 2);
+				this->Type->DrawMissileType(frame, centre - PixelDiff(size.x / 2, size.y / 2) + offset,
+				                            variant != nullptr ? variant->Sprite.get() : nullptr);
 			}
 			break;
 	}
