@@ -48,7 +48,7 @@ void SetDirectory(const std::string &directory);
 /// Declare the pictures of a terrain kind: <kind>-1.png to <kind>-<variants>.png beside the tileset's image, sizes in 1x pixels.
 void DefineTerrain(const std::string &kind, int variants, const PixelSize &size1x, const PixelPos &offset1x);
 /// The picture for a tile, loaded on first use; nullptr (and one fallback line) if the overlay has none.
-const Terrain *FindTerrain(const std::string &kind, const Vec2i &tile);
+const Terrain *FindTerrain(const std::string &kind, const Vec2i &tile, int variant = -1);
 /// The largest terrain picture declared, at the current scale; (0, 0) if none.
 PixelSize LargestTerrain();
 /// Declare a replacement's 1x frame size and offset. Without a declaration the Classic frame size and offset are used.

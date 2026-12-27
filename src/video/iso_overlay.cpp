@@ -81,13 +81,15 @@ void DefineTerrain(const std::string &kind, int variants, const PixelSize &size1
 	TerrainDeclarations[kind] = TerrainDeclaration{variants, size1x, offset1x};
 }
 
-const Terrain *FindTerrain(const std::string &kind, const Vec2i &tile)
+const Terrain *FindTerrain(const std::string &kind, const Vec2i &tile, int variant)
 {
 	const auto declared = TerrainDeclarations.find(kind);
 	if (!IsActive() || declared == TerrainDeclarations.end()) {
 		return nullptr;
 	}
-	const int variant = Projection::TileVariant(tile.x, tile.y, declared->second.Variants);
+	if (variant < 0 || variant >= declared->second.Variants) {
+		variant = Projection::TileVariant(tile.x, tile.y, declared->second.Variants);
+	}
 	const std::string name = (fs::path(Map.Tileset.ImageFile).parent_path()
 	                          / (kind + "-" + std::to_string(variant + 1) + ".png")).generic_string();
 	auto found = Terrains.find(name);

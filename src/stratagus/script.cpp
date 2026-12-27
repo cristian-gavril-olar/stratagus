@@ -367,6 +367,17 @@ static int CclClearWoodTileForTest(lua_State *l)
 	return 0;
 }
 
+// R8 test hook only: damage a wall the way an attack does.
+static int CclHitWallForTest(lua_State *l)
+{
+	LuaCheckArgs(l, 3);
+	const Vec2i pos(LuaToNumber(l, 1), LuaToNumber(l, 2));
+	if (Map.Info.IsPointOnMap(pos)) {
+		Map.HitWall(pos, LuaToNumber(l, 3));
+	}
+	return 0;
+}
+
 // R5 test hook only: scroll the selected viewport by a screen movement, the same call keys and mouse scrolling use.
 static int CclScrollForTest(lua_State *l)
 {
@@ -514,6 +525,7 @@ static int CclDefineIsoImage(lua_State *l)
 }
 
 // R8: DefineIsoTerrain(kind, {variants = n, size = {w, h}, offset = {x, y}}), sizes in 1x pixels.
+// Walls: variants = 16, picture number = 1 + the neighbour mask (north 1, east 2, south 4, west 8).
 static int CclDefineIsoTerrain(lua_State *l)
 {
 	const std::string kind(LuaToString(l, 1));
@@ -535,8 +547,10 @@ static int CclDefineIsoTerrain(lua_State *l)
 			LuaError(l, "DefineIsoTerrain: unknown key");
 		}
 	}
-	if (size.x <= 0 || size.y <= 0 || variants < 1 || (kind != "forest" && kind != "rock")) {
-		LuaError(l, "DefineIsoTerrain: kind forest or rock, variants and size are required");
+	static const std::set<std::string> kinds = {"forest", "rock", "wall-human", "wall-human-damaged", "wall-human-destroyed",
+	                                            "wall-orc", "wall-orc-damaged", "wall-orc-destroyed"};
+	if (size.x <= 0 || size.y <= 0 || variants < 1 || kinds.count(kind) == 0) {
+		LuaError(l, "DefineIsoTerrain: a known kind (forest, rock, wall-...), variants and size are required");
 	}
 	IsoOverlay::DefineTerrain(kind, variants, size, offset);
 	return 0;
@@ -2949,6 +2963,7 @@ void ScriptRegister()
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
 	lua_register(Lua, "ScrollForTest", CclScrollForTest);
 	lua_register(Lua, "CursorForTest", CclCursorForTest);
+	lua_register(Lua, "HitWallForTest", CclHitWallForTest);
 	lua_register(Lua, "ClearWoodTileForTest", CclClearWoodTileForTest);
 	lua_register(Lua, "DrawListForTest", CclDrawListForTest);
 	lua_register(Lua, "SetIsoOverlay", CclSetIsoOverlay);

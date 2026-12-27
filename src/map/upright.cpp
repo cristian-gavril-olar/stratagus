@@ -27,21 +27,100 @@
 #include "viewport.h"
 
 #include <algorithm>
+#include <string>
 
 namespace Upright
 {
 
 namespace
 {
-const char *KindOf(tile_index tile)
+bool SeenByPlayer(const CMapField &mf)
 {
+	return ReplayRevealMap || mf.playerInfo.TeamVisibilityState(*ThisPlayer) != 0;
+}
+
+tile_index SeenTileOf(const CMapField &mf)
+{
+	return ReplayRevealMap ? mf.getGraphicTile() : mf.playerInfo.SeenTile;
+}
+
+/// Which of the four neighbours is a wall of the same side, as the player has seen it (bits: north, east, south, west).
+/// A never explored neighbour does not count, or the shape would show what stands there.
+int WallPiece(const Vec2i &pos, bool human)
+{
+	const Vec2i offsets[4] = {Vec2i(0, -1), Vec2i(1, 0), Vec2i(0, 1), Vec2i(-1, 0)};
+	int piece = 0;
+	for (int i = 0; i != 4; ++i) {
+		const Vec2i next = pos + offsets[i];
+		if (!Map.Info.IsPointOnMap(next)) {
+			piece |= 1 << i;
+			continue;
+		}
+		const CMapField &mf = *Map.Field(next);
+		if (SeenByPlayer(mf) && Map.Tileset.isARaceWallTile(SeenTileOf(mf), human)) {
+			piece |= 1 << i;
+		}
+	}
+	return piece;
+}
+
+/// The wall's state from its seen tile: the tileset keeps whole, broken and destroyed tiles in that order.
+const char *WallState(tile_index seen, bool human)
+{
+	const int index = Map.Tileset.findTileIndexByTile(seen);
+	if (index < 0) {
+		return "";
+	}
+	const int direction = Map.Tileset.getWallDirection(index, human);
+	const tile_index destroyed = human ? Map.Tileset.getHumanWallTileIndex_destroyed(direction)
+	                                   : Map.Tileset.getOrcWallTileIndex_destroyed(direction);
+	const tile_index broken = human ? Map.Tileset.getHumanWallTileIndex_broken(direction)
+	                                : Map.Tileset.getOrcWallTileIndex_broken(direction);
+	if (destroyed != 0 && index >= destroyed) {
+		return "-destroyed";
+	}
+	return broken != 0 && index >= broken ? "-damaged" : "";
+}
+
+/// A destroyed wall is ordinary ground to the engine; only the tile itself still says what stood there.
+bool IsRubble(tile_index seen, bool human)
+{
+	const int index = Map.Tileset.findTileIndexByTile(seen);
+	if (index <= 0) {
+		return false;
+	}
+	for (int direction = 0; direction != 16; ++direction) {
+		const int rubble = human ? Map.Tileset.getHumanWallTileIndex_destroyed(direction)
+		                         : Map.Tileset.getOrcWallTileIndex_destroyed(direction);
+		if (rubble != 0 && index >= rubble && (index >> 4) == (rubble >> 4)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/// The picture kind and picture number of a tile, or an empty kind.
+std::string KindOf(const Vec2i &pos, tile_index tile, int &variant)
+{
+	variant = -1; // the picture is chosen by the position
 	if (Map.Tileset.isAWoodTile(tile)) {
 		return "forest";
 	}
 	if (Map.Tileset.isARockTile(tile)) {
 		return "rock";
 	}
-	return nullptr;
+	if (Map.Tileset.isAWallTile(tile)) {
+		const bool human = Map.Tileset.isARaceWallTile(tile, true);
+		variant = WallPiece(pos, human);
+		return std::string(human ? "wall-human" : "wall-orc") + WallState(tile, human);
+	}
+	for (const bool human : {true, false}) {
+		if (IsRubble(tile, human)) {
+			variant = WallPiece(pos, human);
+			return human ? "wall-human-destroyed" : "wall-orc-destroyed";
+		}
+	}
+	return "";
 }
 }
 
@@ -65,14 +144,15 @@ std::vector<Item> Collect(const CViewport &vp)
 		for (int x = std::max(minX, 0); x <= std::min(maxX, Map.Info.MapWidth - 1); ++x) {
 			const Vec2i tile(x, y);
 			const CMapField &mf = *Map.Field(tile);
-			if (!ReplayRevealMap && mf.playerInfo.TeamVisibilityState(*ThisPlayer) == 0) {
+			if (!SeenByPlayer(mf)) {
 				continue;
 			}
-			const char *kind = KindOf(ReplayRevealMap ? mf.getGraphicTile() : mf.playerInfo.SeenTile);
-			if (kind == nullptr) {
+			int variant = -1;
+			const std::string kind = KindOf(tile, SeenTileOf(mf), variant);
+			if (kind.empty()) {
 				continue;
 			}
-			const IsoOverlay::Terrain *terrain = IsoOverlay::FindTerrain(kind, tile);
+			const IsoOverlay::Terrain *terrain = IsoOverlay::FindTerrain(kind, tile, variant);
 			if (terrain == nullptr) {
 				continue;
 			}
