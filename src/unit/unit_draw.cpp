@@ -1046,6 +1046,12 @@ static inline bool DrawLevelCompare(const CUnit *c1, const CUnit *c2)
 	int drawlevel1 = c1->GetDrawLevel();
 	int drawlevel2 = c2->GetDrawLevel();
 
+	if (drawlevel1 == drawlevel2 && Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		// R7 (Iso): depth from the footprint's place on the diagonal (x + y), never screen y. Ties: unit number.
+		const int d1 = (c1->tilePos.x + c1->Type->TileWidth - 1 + c1->tilePos.y + c1->Type->TileHeight - 1) * PixelTileSize.x + c1->IX + c1->IY;
+		const int d2 = (c2->tilePos.x + c2->Type->TileWidth - 1 + c2->tilePos.y + c2->Type->TileHeight - 1) * PixelTileSize.x + c2->IX + c2->IY;
+		return d1 == d2 ? UnitNumber(*c1) < UnitNumber(*c2) : d1 < d2;
+	}
 	if (drawlevel1 == drawlevel2) {
 		// diffpos compares unit's Y positions (bottom of sprite) on the map
 		// and uses X position in case Y positions are equal.
