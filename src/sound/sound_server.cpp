@@ -257,7 +257,9 @@ struct SoundChannel {
 
 #define MaxChannels 64     /// How many channels are supported
 
-static SoundChannel Channels[MaxChannels];
+// Never destroyed: static sounds still halt their channels while the program exits (os.exit), and the finished
+// callback then writes here, whatever order the static destructors run in.
+static SoundChannel *const Channels = new SoundChannel[MaxChannels];
 
 static void ChannelFinished(int channel);
 

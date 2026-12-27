@@ -122,8 +122,10 @@ private:
 public:
 	static CColorCycling &GetInstance()
 	{
-		static CColorCycling s_instance;
-		return s_instance;
+		// Never destroyed: static objects (the fog of war's graphics) still remove their surfaces from the list while
+		// the program exits, whatever order the static destructors run in.
+		static CColorCycling *s_instance = new CColorCycling;
+		return *s_instance;
 	}
 
 public:
