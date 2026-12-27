@@ -715,6 +715,9 @@ extern bool IsGroupTainted(int num);
 
 /// Check if unit is the currently only selected
 extern bool IsOnlySelected(const CUnit &unit);
+/// O4, isometric view only, display only: another side's mobile unit none of whose tiles the player can see. Its own
+/// visibility count can stay above zero in fog (UnitCountSeen adds one for a unit that appears inside watched ground).
+extern bool HiddenByIsoFog(const CUnit &unit);
 
 ///  Save selection to restore after.
 extern void SaveSelection();

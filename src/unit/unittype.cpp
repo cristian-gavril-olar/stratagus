@@ -802,21 +802,6 @@ std::pair<CUnitType *, bool> NewUnitTypeSlot(std::string_view ident)
 	return {UnitTypes.back(), false};
 }
 
-/// O4 (D14): an outline shows through walls, so also ask the ground. The unit's own visibility count can stay above
-/// zero in fog (UnitCountSeen adds one extra for a unit that appears inside watched ground).
-static bool StandsOnVisibleGround(const CUnit &unit)
-{
-	for (int y = 0; y < unit.Type->TileHeight; ++y) {
-		for (int x = 0; x < unit.Type->TileWidth; ++x) {
-			const Vec2i pos(unit.tilePos.x + x, unit.tilePos.y + y);
-			if (Map.Info.IsPointOnMap(pos) && Map.Field(pos)->playerInfo.IsTeamVisible(*ThisPlayer)) {
-				return true;
-			}
-		}
-	}
-	return false;
-}
-
 /**
 **  Draw unit-type on map.
 **
@@ -866,7 +851,7 @@ void DrawUnitType(const CUnitType &type, CPlayerColorGraphic *sprite, int colorI
 			item.Size = size;
 			item.Occluder = type.Building;
 			item.Outlined = !type.Building && unit->CurrentAction() != UnitAction::Die && unit->IsVisibleOnMap(*ThisPlayer)
-			                && StandsOnVisibleGround(*unit);
+			                && !HiddenByIsoFog(*unit);
 			item.PlayerColor = colorIndex;
 			DrawList::Add(item);
 		}

@@ -51,6 +51,7 @@
 #include "missile.h"
 #include "network.h"
 #include "player.h"
+#include "projection.h"
 #include "script.h"
 #include "settings.h"
 #include "sound.h"
@@ -1675,13 +1676,33 @@ bool CUnit::IsVisible(const CPlayer &player) const
 **
 **  @return      True if visible, false otherwise.
 */
+bool HiddenByIsoFog(const CUnit &unit)
+{
+	if (Projection::CurrentViewMode != Projection::ViewMode::Iso || ReplayRevealMap || unit.Type->Building
+		|| unit.Type->BoolFlag[VISIBLEUNDERFOG_INDEX].value || unit.Player == ThisPlayer || ThisPlayer->IsTeamed(unit)) {
+		return false;
+	}
+	for (int y = 0; y < unit.Type->TileHeight; ++y) {
+		for (int x = 0; x < unit.Type->TileWidth; ++x) {
+			const Vec2i pos(unit.tilePos.x + x, unit.tilePos.y + y);
+			if (Map.Info.IsPointOnMap(pos) && Map.Field(pos)->playerInfo.IsTeamVisible(*ThisPlayer)) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+/**
+**  Returns true, if the unit is visible on the minimap. Only for ThisPlayer.
+*/
 bool CUnit::IsVisibleOnMinimap() const
 {
 	// Invisible units.
 	if (IsInvisible(*ThisPlayer)) {
 		return false;
 	}
-	if (IsVisible(*ThisPlayer) || ReplayRevealMap || IsVisibleOnRadar(*ThisPlayer)
+	if ((IsVisible(*ThisPlayer) && !HiddenByIsoFog(*this)) || ReplayRevealMap || IsVisibleOnRadar(*ThisPlayer)
 		|| (CPlayer::IsRevelationEnabled() && Player->IsRevealed()
 			&& (CPlayer::RevelationFor == RevealTypes::cAllUnits || this->Type->BoolFlag[BUILDING_INDEX].value))) {
 		return IsAliveOnMap();
@@ -1729,7 +1750,7 @@ bool CUnit::IsVisibleForDraw() const
 	}
 
 	// Those are never ever visible.
-	if (IsInvisible(*ThisPlayer)) {
+	if (IsInvisible(*ThisPlayer) || HiddenByIsoFog(*this)) {
 		return false;
 	}
 

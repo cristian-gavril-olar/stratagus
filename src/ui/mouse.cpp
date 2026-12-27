@@ -980,13 +980,14 @@ static CUnit *UnitUnderPoint(const PixelPos &screenPos, const PixelPos &mapPos)
 	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
 		const auto skip = [](const CUnit &unit) {
 			return (!ReplayRevealMap && !unit.IsVisibleAsGoal(*ThisPlayer))
-			       || unit.Type->BoolFlag[ISNOTSELECTABLE_INDEX].value || IsOnlySelected(unit);
+			       || unit.Type->BoolFlag[ISNOTSELECTABLE_INDEX].value || IsOnlySelected(unit) || HiddenByIsoFog(unit);
 		};
 		if (const CUnit *unit = DrawList::PickAt(screenPos, skip)) {
 			return const_cast<CUnit *>(unit);
 		}
 	}
-	return UnitOnScreen(mapPos.x, mapPos.y);
+	CUnit *unit = UnitOnScreen(mapPos.x, mapPos.y);
+	return unit != nullptr && HiddenByIsoFog(*unit) ? nullptr : unit;
 }
 
 /**
