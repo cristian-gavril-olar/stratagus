@@ -44,7 +44,7 @@ struct Variant {
 	std::shared_ptr<CPlayerColorGraphic> Damaged1;
 	std::shared_ptr<CPlayerColorGraphic> Damaged2;
 	/// A-4.G: for a game frame step (25, 30, ...), the sheet steps that play during its wait, in order; empty if none.
-	std::map<int, std::vector<int>> Poses;
+	std::map<std::string, std::vector<int>> Poses;
 };
 
 /// R8: a picture of a terrain kind ("forest", "rock"), standing on a tile.
@@ -74,7 +74,7 @@ bool IsActive();
 void Load(const CGraphic *classic, const std::string &classicPath, const PixelSize &classicSize,
           const PixelPos &classicOffset, bool flip, bool teamColour = true);
 /// A-4.G: declare the in-between steps of a replacement's game frame steps (see Variant::Poses).
-void DefinePoses(const std::string &classicPath, const std::map<int, std::vector<int>> &poses);
+void DefinePoses(const std::string &classicPath, const std::map<std::string, std::vector<int>> &poses);
 /// A-4.G: the index of the picture for elapsed of total cycles, 0 to count-1. Total 0 or less gives 0.
 int PoseIndex(int elapsed, int total, int count);
 /// Forget a replacement that turned out not to fit.

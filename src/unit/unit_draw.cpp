@@ -1020,10 +1020,10 @@ static int IsoPoseFrame(const CUnit &unit, const CUnitType &type, int frame)
 	}
 	const bool mirrored = frame < 0;
 	const int stored = mirrored ? -frame - 1 : frame;
-	const auto found = variant->Poses.find(stored / 5 * 5);
+	const int step = stored / 5 * 5;
 	const auto &anims = *unit.Anim.CurrAnim;
 	const std::size_t cur = unit.Anim.Anim;
-	if (found == variant->Poses.end() || found->second.empty() || cur >= anims.size()) {
+	if (cur >= anims.size()) {
 		return frame;
 	}
 	// the frame step this picture belongs to: the last frame step at or before the current one
@@ -1031,6 +1031,29 @@ static int IsoPoseFrame(const CUnit &unit, const CUnitType &type, int frame)
 	while (start > 0 && dynamic_cast<const CAnimation_Frame *>(anims[start].get()) == nullptr) {
 		--start;
 	}
+	// the previous frame step before it, for a key such as "45-25" (none at the beginning: the plain key is used)
+	int previous = -1;
+	for (std::size_t i = start; i-- > 0;) {
+		if (const auto *earlier = dynamic_cast<const CAnimation_Frame *>(anims[i].get())) {
+			if (const auto plain = earlier->PlainFrame()) {
+				previous = *plain / 5 * 5;
+			}
+			break;
+		}
+	}
+	const std::string plain = std::to_string(step);
+	std::map<std::string, std::vector<int>>::const_iterator found = variant->Poses.end();
+	if (previous >= 0) {
+		found = variant->Poses.find(std::to_string(previous) + "-" + plain);
+	}
+	if (found == variant->Poses.end()) {
+		found = variant->Poses.find(plain);
+	}
+	if (found == variant->Poses.end() || found->second.empty()) {
+		return frame;
+	}
+	// walking takes the move cost of the field, as the animation was shown with it (action_move.cpp)
+	const int scale = unit.Anim.CurrAnim == &type.Animations->Move ? Map.Field(unit.Offset)->getMoveCost() : 8;
 	int elapsed = 0;
 	int total = 0;
 	for (std::size_t i = start + 1; i < anims.size() && dynamic_cast<const CAnimation_Frame *>(anims[i].get()) == nullptr; ++i) {
@@ -1038,7 +1061,10 @@ static int IsoPoseFrame(const CUnit &unit, const CUnitType &type, int frame)
 		if (wait == nullptr) {
 			continue;
 		}
-		const int cycles = wait->Cycles(unit, 8);
+		if (wait->IsRandom()) {
+			return frame;  // a random wait is not split: the plain picture stays
+		}
+		const int cycles = wait->Cycles(unit, scale);
 		if (i < cur) {
 			elapsed += cycles;
 		} else if (i == cur) {
@@ -1046,6 +1072,7 @@ static int IsoPoseFrame(const CUnit &unit, const CUnitType &type, int frame)
 		}
 		total += cycles;
 	}
+	elapsed = std::clamp(elapsed, 0, total);
 	const int index = IsoOverlay::PoseIndex(elapsed, total, static_cast<int>(found->second.size()));
 	const int newStored = found->second[index] + stored % 5;
 	return mirrored ? -newStored - 1 : newStored;

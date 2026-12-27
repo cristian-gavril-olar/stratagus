@@ -45,7 +45,7 @@ struct Declaration {
 
 fs::path Directory;
 std::map<std::string, Declaration> Declarations;
-std::map<std::string, std::map<int, std::vector<int>>> PoseDeclarations;
+std::map<std::string, std::map<std::string, std::vector<int>>> PoseDeclarations;
 std::unordered_map<const CGraphic *, Variant> Variants;
 std::set<const CGraphic *> Reported;
 
@@ -157,7 +157,7 @@ void Define(const std::string &classicPath, const PixelSize &size1x, const Pixel
 	Declarations[Normalized(classicPath)] = Declaration{size1x, offset1x};
 }
 
-void DefinePoses(const std::string &classicPath, const std::map<int, std::vector<int>> &poses)
+void DefinePoses(const std::string &classicPath, const std::map<std::string, std::vector<int>> &poses)
 {
 	PoseDeclarations[Normalized(classicPath)] = poses;
 }

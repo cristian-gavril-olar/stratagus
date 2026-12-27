@@ -55,8 +55,16 @@ void CAnimation_Wait::Action(CUnit &unit, int & /*move*/, int scale) const /* ov
 	}
 }
 
+bool CAnimation_Wait::IsRandom() const
+{
+	return !wait.empty() && wait[0] == 'r';
+}
+
 int CAnimation_Wait::Cycles(const CUnit &unit, int scale) const
 {
+	if (IsRandom()) {
+		return 0;  // never SyncRand while drawing: replays and networked games must not go out of step
+	}
 	int cycles = ParseAnimInt(unit, this->wait) << scale >> 8;
 	if (unit.Variable[SLOW_INDEX].Value) {
 		cycles <<= 1;

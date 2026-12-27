@@ -61,6 +61,14 @@ std::optional<int> CAnimation_Frame::GetStillFrame(const CUnitType &type) /* ove
 	return ParseAnimInt(nullptr) + type.NumDirections / 2;
 }
 
+std::optional<int> CAnimation_Frame::PlainFrame() const
+{
+	if (frame.empty() || frame.find_first_not_of("0123456789") != std::string::npos) {
+		return std::nullopt;
+	}
+	return to_number(this->frame);
+}
+
 int CAnimation_Frame::ParseAnimInt(const CUnit *unit) const
 {
 	if (unit == nullptr) {

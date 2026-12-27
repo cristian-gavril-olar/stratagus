@@ -678,14 +678,15 @@ static int CclSetIsoOverlay(lua_State *l)
 }
 
 // A-4.G: poses = {[25] = {65, 70}, ...}: a table of sheet steps for each game frame step; the table is at index t.
-static std::map<int, std::vector<int>> CclReadPoses(lua_State *l, int t)
+static std::map<std::string, std::vector<int>> CclReadPoses(lua_State *l, int t)
 {
 	if (!lua_istable(l, t)) {
 		LuaError(l, "DefineIsoImage: poses expects a table");
 	}
-	std::map<int, std::vector<int>> poses;
+	std::map<std::string, std::vector<int>> poses;
 	for (lua_pushnil(l); lua_next(l, t); lua_pop(l, 1)) {
-		const int step = LuaToNumber(l, -2);
+		// a number key is a frame step (25); a text key is "previous-this" (45-25); the key is not converted in place
+		const std::string key = lua_type(l, -2) == LUA_TNUMBER ? std::to_string(LuaToNumber(l, -2)) : std::string(LuaToString(l, -2));
 		if (!lua_istable(l, -1)) {
 			LuaError(l, "DefineIsoImage: each pose entry expects a table of steps");
 		}
@@ -693,7 +694,7 @@ static std::map<int, std::vector<int>> CclReadPoses(lua_State *l, int t)
 		for (lua_pushnil(l); lua_next(l, -2); lua_pop(l, 1)) {
 			rows.push_back(LuaToNumber(l, -1));
 		}
-		poses[step] = rows;
+		poses[key] = rows;
 	}
 	return poses;
 }
@@ -706,7 +707,7 @@ static int CclDefineIsoImage(lua_State *l)
 	}
 	PixelSize size(0, 0);
 	PixelPos offset(0, 0);
-	std::map<int, std::vector<int>> poses;
+	std::map<std::string, std::vector<int>> poses;
 	bool hasPoses = false;
 	for (lua_pushnil(l); lua_next(l, 2); lua_pop(l, 1)) {
 		const std::string key(LuaToString(l, -2));

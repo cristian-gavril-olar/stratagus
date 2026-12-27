@@ -43,6 +43,8 @@ public:
 	std::optional<int> GetStillFrame(const CUnitType &type) override;
 
 	int ParseAnimInt(const CUnit *unit) const;
+	/// A-4.G: the frame as a plain number (no unit, no random value), or nullopt. Reads only.
+	std::optional<int> PlainFrame() const;
 private:
 	std::string frame;
 };

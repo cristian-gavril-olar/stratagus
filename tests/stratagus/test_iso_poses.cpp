@@ -51,3 +51,18 @@ TEST_CASE("ISO POSES a negative elapsed time gives the first picture")
 {
 	CHECK(IsoOverlay::PoseIndex(-4, 10, 5) == 0);
 }
+
+#include "animation/animation_wait.h"
+#include "util.h"
+
+TEST_CASE("ISO POSES a random wait is recognised, and reading it does not draw from the sync random generator")
+{
+	CAnimation_Wait random;
+	random.Init("r 5", nullptr);
+	CAnimation_Wait plain;
+	plain.Init("7", nullptr);
+	const unsigned seed = SyncRandSeed;
+	CHECK(random.IsRandom());
+	CHECK_FALSE(plain.IsRandom());
+	CHECK(SyncRandSeed == seed);
+}

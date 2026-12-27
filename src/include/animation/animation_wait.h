@@ -42,6 +42,8 @@ public:
 	void Init(std::string_view s, lua_State *l) override;
 	/// A-4.G: the cycles this wait lasts for the unit at scale, as Action sets them (slow, haste, at least 1). Reads only.
 	int Cycles(const CUnit &unit, int scale) const;
+	/// A-4.G: the wait text is a random value ('r'): it is not drawn in between, and Cycles gives 0 for it.
+	bool IsRandom() const;
 
 private:
 	std::string wait;
