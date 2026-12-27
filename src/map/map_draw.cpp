@@ -231,6 +231,15 @@ void CViewport::Set(const Vec2i &tilePos, const PixelDiff &offset)
 */
 void CViewport::Center(const PixelPos &mapPixelPos)
 {
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		// R12 (Iso): the target's projected centre lands on the screen centre. The inverse projection is linear, so the
+		// map top-left is the target minus the inverse of the half-screen vector.
+		const PixelSize half = this->GetPixelSize() / 2;
+		const Projection::MapPixel d = Projection::ScreenToMap(Projection::ViewMode::Iso, Projection::WorldScale::X1,
+		                                                       Projection::ScreenPixel{half.x, half.y});
+		this->Set(PixelPos(mapPixelPos.x - d.x, mapPixelPos.y - d.y));
+		return;
+	}
 	this->Set(mapPixelPos - this->GetPixelSize() / 2);
 }
 

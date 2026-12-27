@@ -36,6 +36,7 @@
 #include "stratagus.h"
 
 #include "minimap.h"
+#include "projection.h"
 
 #include "editor.h"
 #include "map.h"
@@ -506,6 +507,21 @@ void CMinimap::Destroy()
 */
 void CMinimap::DrawViewportArea(const CViewport &viewport, int alpha) const
 {
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		// R12 (Iso): the viewport is a diamond-shaped area in map space. Draw its four corners, converted from the
+		// screen to the map and then to the square minimap. The minimap itself stays square.
+		const PixelPos corners[4] = {viewport.TopLeftPos, PixelPos(viewport.BottomRightPos.x, viewport.TopLeftPos.y),
+		                             viewport.BottomRightPos, PixelPos(viewport.TopLeftPos.x, viewport.BottomRightPos.y)};
+		PixelPos m[4];
+		for (int i = 0; i < 4; ++i) {
+			const Vec2i t = Map.MapPixelPosToTilePos(viewport.ScreenToMapPixelPos(corners[i]));
+			m[i] = TilePosToScreenPos(t);
+		}
+		for (int i = 0; i < 4; ++i) {
+			Video.DrawLineClip(UI.ViewportCursorColor, m[i], m[(i + 1) % 4]);
+		}
+		return;
+	}
 	// Determine and save region below minimap cursor
 	const PixelPos screenPos = TilePosToScreenPos(viewport.MapPos);
 	int w = (viewport.MapWidth * MinimapScaleX) / MINIMAP_FAC;
