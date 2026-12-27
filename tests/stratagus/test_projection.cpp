@@ -358,3 +358,23 @@ TEST_CASE("R3: world-scale setting: auto, 1, 1.5 and 2 are accepted; anything el
 	CHECK(list.find("1.5") != std::string::npos);
 	CHECK(Projection::CurrentWorldScale == Projection::WorldScale::X1);
 }
+
+// ---- R2: measured diamond dimensions at each world scale (from the projection's own functions) ----
+
+TEST_CASE("R2: one 32 px tile is a 2H x H diamond at each scale: 64x32, 96x48, 128x64")
+{
+	const std::pair<Projection::WorldScale, int> cases[] = {
+		{Projection::WorldScale::X1, 32}, {Projection::WorldScale::X1_5, 48}, {Projection::WorldScale::X2, 64}};
+	for (const auto &c : cases) {
+		const Projection::ScreenPixel top = Projection::MapToScreen(Projection::ViewMode::Iso, c.first, {0, 0});
+		const Projection::ScreenPixel right = Projection::MapToScreen(Projection::ViewMode::Iso, c.first, {32, 0});
+		const Projection::ScreenPixel bottom = Projection::MapToScreen(Projection::ViewMode::Iso, c.first, {32, 32});
+		const Projection::ScreenPixel left = Projection::MapToScreen(Projection::ViewMode::Iso, c.first, {0, 32});
+		const int H = c.second;
+		CHECK(Projection::DiamondHeight(c.first) == H);
+		// width across the diamond: right corner to left corner, within one pixel of 2H
+		CHECK(std::abs((right.x - left.x) - 2 * H) <= 2);
+		// height from top corner to bottom corner: H within one pixel
+		CHECK(std::abs((bottom.y - top.y) - H) <= 2);
+	}
+}

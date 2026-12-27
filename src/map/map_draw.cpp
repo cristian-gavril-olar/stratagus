@@ -127,7 +127,7 @@ PixelPos CViewport::ScreenToMapPixelPos(const PixelPos &screenPixelPos) const
 	// R2: the camera-corrected view position goes through the projection's inverse. Classic is the identity, so the
 	// result is unchanged; Iso will use the same call with the Iso view mode.
 	const PixelDiff relPos = screenPixelPos - this->TopLeftPos + this->Offset;
-	const Projection::MapPixel local = Projection::ScreenToMap(Projection::CurrentViewMode, Projection::WorldScale::X1,
+	const Projection::MapPixel local = Projection::ScreenToMap(Projection::CurrentViewMode, Projection::CurrentWorldScale,
 	                                                           Projection::ScreenPixel{relPos.x, relPos.y});
 	const PixelPos mapPixelPos = PixelPos(local.x, local.y) + Map.TilePosToMapPixelPos_TopLeft(this->MapPos);
 
@@ -140,7 +140,7 @@ PixelPos CViewport::MapToScreenPixelPos(const PixelPos &mapPixelPos) const
 	const PixelDiff relPos = mapPixelPos - Map.TilePosToMapPixelPos_TopLeft(this->MapPos);
 	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
 		// R2 (off by default): isometric projection of the view-relative position, then the camera.
-		const Projection::ScreenPixel p = Projection::MapToScreen(Projection::ViewMode::Iso, Projection::WorldScale::X1,
+		const Projection::ScreenPixel p = Projection::MapToScreen(Projection::ViewMode::Iso, Projection::CurrentWorldScale,
 		                                                          Projection::MapPixel{relPos.x, relPos.y});
 		return this->TopLeftPos + PixelDiff(p.x, p.y) - this->Offset;
 	}
@@ -235,7 +235,7 @@ void CViewport::Center(const PixelPos &mapPixelPos)
 		// R12 (Iso): the target's projected centre lands on the screen centre. The inverse projection is linear, so the
 		// map top-left is the target minus the inverse of the half-screen vector.
 		const PixelSize half = this->GetPixelSize() / 2;
-		const Projection::MapPixel d = Projection::ScreenToMap(Projection::ViewMode::Iso, Projection::WorldScale::X1,
+		const Projection::MapPixel d = Projection::ScreenToMap(Projection::ViewMode::Iso, Projection::CurrentWorldScale,
 		                                                       Projection::ScreenPixel{half.x, half.y});
 		this->Set(PixelPos(mapPixelPos.x - d.x, mapPixelPos.y - d.y));
 		return;
@@ -286,7 +286,7 @@ void CViewport::DrawMapBackgroundIsoProcedural() const
 {
 	// R4 placeholder: a flat diamond per visible map tile, drawn as 32 rows of the same whole-pixel formula the
 	// projection uses (|dx|/32 + |dy|/16 <= 1 for a 64x32 tile). Not art; enough to test the projection.
-	const int H = Projection::DiamondHeight(Projection::WorldScale::X1);
+	const int H = Projection::DiamondHeight(Projection::CurrentWorldScale);
 	const int half = H / 2;  // half the diamond height (16 at 1x)
 	const PixelPos corners[2] = {this->TopLeftPos, this->BottomRightPos};
 	int minX = 1 << 30, minY = 1 << 30, maxX = -(1 << 30), maxY = -(1 << 30);

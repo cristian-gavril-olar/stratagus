@@ -467,7 +467,7 @@ void CViewport::DrawMapFogIsoProcedural() const
 {
 	// R9 placeholder: a black diamond over each unseen tile and a dim one over each explored tile, placed with the same
 	// whole-pixel diamond formula as the ground. Visible tiles are not covered. Not art.
-	const int H = Projection::DiamondHeight(Projection::WorldScale::X1);
+	const int H = Projection::DiamondHeight(Projection::CurrentWorldScale);
 	const int half = H / 2;
 	const PixelPos corners[4] = {this->TopLeftPos, PixelPos(this->BottomRightPos.x, this->TopLeftPos.y),
 	                             PixelPos(this->TopLeftPos.x, this->BottomRightPos.y), this->BottomRightPos};
