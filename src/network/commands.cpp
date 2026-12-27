@@ -496,6 +496,11 @@ void SendCommandAutoSpellCast(CUnit &unit, int spellid, int on)
 	}
 }
 
+static int MapsLoading; /// number of MapLoadingScope objects alive
+
+MapLoadingScope::MapLoadingScope() { ++MapsLoading; }
+MapLoadingScope::~MapLoadingScope() { --MapsLoading; }
+
 /**
 ** Send command: Diplomacy changed.
 **
@@ -505,7 +510,9 @@ void SendCommandAutoSpellCast(CUnit &unit, int spellid, int on)
 */
 void SendCommandDiplomacy(int player, EDiplomacy state, int opponent)
 {
-	if (IsReplayGame()) {
+	if (MapsLoading) {
+		CommandDiplomacy(player, state, opponent);
+	} else if (IsReplayGame()) {
 		CommandLog("diplomacy",
 		           nullptr,
 		           EFlushMode::Off,
@@ -530,7 +537,9 @@ void SendCommandDiplomacy(int player, EDiplomacy state, int opponent)
 */
 void SendCommandSharedVision(int player, bool state, int opponent)
 {
-	if (IsReplayGame()) {
+	if (MapsLoading) {
+		CommandSharedVision(player, state, opponent);
+	} else if (IsReplayGame()) {
 		if (state == false) {
 			CommandLog("shared-vision", nullptr, EFlushMode::Off, player, opponent,
 					   nullptr, "0", -1);

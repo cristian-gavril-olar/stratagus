@@ -800,6 +800,8 @@ void CreateGame(const fs::path &filename, CMap *map)
 		return;
 	}
 
+	const MapLoadingScope loading;
+
 	InitPlayers();
 
 	if (IsNetworkGame()) {

@@ -201,7 +201,10 @@ void LoadGame(const fs::path &filename)
 
 	LuaGarbageCollect();
 	InitUnitTypes(1);
-	LuaLoadFile(filename);
+	{
+		const MapLoadingScope loading;
+		LuaLoadFile(filename);
+	}
 	LuaGarbageCollect();
 
 	PlaceUnits();
