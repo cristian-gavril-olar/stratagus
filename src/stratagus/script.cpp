@@ -376,6 +376,23 @@ static int CclScaledIconStatsForTest(lua_State *l)
 }
 
 // R10 test hook only (read-only): the pointer position the game has, for checking that input arrives.
+// H2.7 test hook only (read-only): which pointer picture is set, by name: "chop", "mine", "glass", "point", "other".
+static int CclGameCursorForTest(lua_State *l)
+{
+	const char *name = "other";
+	if (GameCursor == CursorByIdent("cursor-chop")) {
+		name = "chop";
+	} else if (GameCursor == CursorByIdent("cursor-mine")) {
+		name = "mine";
+	} else if (GameCursor == UI.Glass.Cursor) {
+		name = "glass";
+	} else if (GameCursor == UI.Point.Cursor) {
+		name = "point";
+	}
+	lua_pushstring(l, name);
+	return 1;
+}
+
 static int CclCursorForTest(lua_State *l)
 {
 	lua_pushinteger(l, CursorScreenPos.x);
@@ -3171,6 +3188,7 @@ void ScriptRegister()
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
 	lua_register(Lua, "ScrollForTest", CclScrollForTest);
 	lua_register(Lua, "CursorForTest", CclCursorForTest);
+	lua_register(Lua, "GameCursorForTest", CclGameCursorForTest);
 	lua_register(Lua, "HoverForTest", CclHoverForTest);
 	lua_register(Lua, "ClickForTest", CclClickForTest);
 	lua_register(Lua, "ScaledIconStatsForTest", CclScaledIconStatsForTest);

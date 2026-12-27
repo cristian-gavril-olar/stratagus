@@ -1010,6 +1010,41 @@ static void MouseScrollMap(const PixelPos &pos)
 **
 **  @param cursorPos  Screen X position.
 */
+static PixelPos OrderMapPos(const CViewport &vp);
+
+/**
+**  H2.7: the name of the harvest cursor for the pointer on the map, or nullptr. "cursor-chop" over a tree that the
+**  selected workers can chop (the same tile as the right-click order, OrderMapPos), "cursor-mine" over a gold mine
+**  the selected workers can harvest. Reads only: no order, no state changed.
+*/
+static const char *HarvestCursorIdent(const CViewport &vp)
+{
+	if (Selected.empty() || ThisPlayer == nullptr || !ranges::all_of(Selected, [](const CUnit *unit) {
+		return unit->Type->BoolFlag[HARVESTER_INDEX].value != 0 && unit->Player == ThisPlayer;
+	})) {
+		return nullptr;
+	}
+	if (UnitUnderCursor != nullptr) {
+		const CUnitType &mine = *UnitUnderCursor->Type;
+		if (!mine.BoolFlag[DECORATION_INDEX].value && UnitUnderCursor->IsVisible(*ThisPlayer) && mine.GivesResource
+			&& mine.BoolFlag[CANHARVEST_INDEX].value
+			&& (UnitUnderCursor->Player == ThisPlayer || UnitUnderCursor->Player->Index == PlayerNumNeutral)
+			&& ranges::any_of(Selected, [&](const CUnit *unit) { return unit->Type->ResInfo[mine.GivesResource] != nullptr; })) {
+			return "cursor-mine";
+		}
+		return nullptr;
+	}
+	const Vec2i tile = Map.MapPixelPosToTilePos(OrderMapPos(vp));
+	const CMapField &mf = *Map.Field(tile);
+	if (mf.playerInfo.IsExplored(*ThisPlayer) && mf.IsTerrainResourceOnMap(WoodCost)
+		&& ranges::any_of(Selected, [](const CUnit *unit) {
+			return unit->Type->ResInfo[WoodCost] != nullptr && unit->Type->ResInfo[WoodCost]->TerrainHarvester;
+		})) {
+		return "cursor-chop";
+	}
+	return nullptr;
+}
+
 void UIHandleMouseMove(const PixelPos &cursorPos)
 {
 	ECursorOn OldCursorOn;
@@ -1181,6 +1216,10 @@ void UIHandleMouseMove(const PixelPos &cursorPos)
 	//  Cursor pointing.
 	if (CursorOn == ECursorOn::Map) {
 		//  Map
+		if (const char *harvest = HarvestCursorIdent(*UI.MouseViewport); harvest != nullptr && CursorByIdent(harvest)) {
+			GameCursor = CursorByIdent(harvest);  // H2.7: a tree or a gold mine the selected workers can harvest
+			return;
+		}
 		if (UnitUnderCursor != nullptr && !UnitUnderCursor->Type->BoolFlag[DECORATION_INDEX].value
 			&& (UnitUnderCursor->IsVisible(*ThisPlayer) || ReplayRevealMap)) {
 			GameCursor = UI.Glass.Cursor;
