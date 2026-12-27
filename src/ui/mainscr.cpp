@@ -36,6 +36,8 @@
 
 #include "stratagus.h"
 
+#include "panel_layout.h"
+
 #include "action/action_built.h"
 #include "action/action_research.h"
 #include "action/action_train.h"
@@ -1094,6 +1096,42 @@ static void DrawInfoPanelBackground(unsigned frame)
 	}
 }
 
+/**
+**  The statistics of the nothing-selected panel at the positions of @p layout.
+*/
+static void InfoPanel_draw_stats(const NoSelectionStatsLayout &layout)
+{
+	CFont &font = GetGameFont();
+	const auto width = [&](const std::string &text) { return font.Width(text); };
+	const int right = UI.InfoPanel.X + layout.Right;
+	CLabel label(font);
+
+	label.Draw(UI.InfoPanel.X + layout.Cycle.x, UI.InfoPanel.Y + layout.Cycle.y, _("Cycle:"));
+	const int cycle = GameCycle;
+	label.Draw(right - font.Width(cycle), UI.InfoPanel.Y + layout.Cycle.y, cycle);
+
+	const auto [nc, rc] = GetDefaultTextColors();
+	const int x = UI.InfoPanel.X + layout.Players.x;
+	int y = UI.InfoPanel.Y + layout.Players.y;
+	for (int i = 0; i < PlayerMax - 1; ++i) {
+		if (Players[i].Type == PlayerTypes::PlayerNobody) {
+			continue;
+		}
+		label.SetNormalColor(ThisPlayer->IsAllied(Players[i])   ? FontGreen
+		                     : ThisPlayer->IsEnemy(Players[i]) ? FontRed
+		                                                       : nc);
+		const int top = y + (font.Height() - layout.Box) / 2;
+		Video.DrawRectangleClip(ColorWhite, x, top, layout.Box, layout.Box);
+		Video.FillRectangleClip(PlayerColorsRGB[GameSettings.Presets[i].PlayerColor][0], x + 1, top + 1,
+		                        layout.Box - 2, layout.Box - 2);
+		const int score = Players[i].Score;
+		const int nameX = x + layout.Box + layout.Gap;
+		label.Draw(right - font.Width(score), y, score);
+		label.Draw(nameX, y, ShortenText(Players[i].Name, right - font.Width(score) - layout.Gap - nameX, width));
+		y += layout.LineHeight;
+	}
+}
+
 static void InfoPanel_draw_no_selection()
 {
 	DrawInfoPanelBackground(0);
@@ -1105,7 +1143,9 @@ static void InfoPanel_draw_no_selection()
 		if (UI.DefaultUnitPortrait.size() > 0) {
 			DrawTypePortrait(UnitTypeByIdent(UI.DefaultUnitPortrait));
 		}
-		if (Preference.ShowNoSelectionStats) {
+		if (Preference.ShowNoSelectionStats && NoSelectionLayout) {
+			InfoPanel_draw_stats(*NoSelectionLayout);
+		} else if (Preference.ShowNoSelectionStats) {
 			// FIXME: need some cool ideas for this.
 			int x = UI.InfoPanel.X + 16;
 			int y = UI.InfoPanel.Y + 8;

@@ -36,6 +36,8 @@
 
 #include "stratagus.h"
 
+#include "panel_layout.h"
+
 #include "ui.h"
 
 #include "font.h"
@@ -834,6 +836,57 @@ static void ParseButtonStyleProperties(lua_State *l, ButtonStyleProperties *p)
 **
 **  @param l  Lua state.
 */
+/**
+**  SetPopupAnchor(x, y): the bottom right corner of the button popups. Without arguments: above the button.
+*/
+static int CclSetPopupAnchor(lua_State *l)
+{
+	if (lua_gettop(l) == 0) {
+		PopupAnchor.reset();
+		return 0;
+	}
+	LuaCheckArgs(l, 2);
+	PopupAnchor = PixelPos(LuaToNumber(l, 1), LuaToNumber(l, 2));
+	return 0;
+}
+
+/**
+**  SetNoSelectionStatsLayout({Cycle = {x, y}, Players = {x, y}, Right = , LineHeight = , Box = , Gap = }):
+**  where the info panel writes its statistics. Without arguments: the engine's own layout.
+*/
+static int CclSetNoSelectionStatsLayout(lua_State *l)
+{
+	if (lua_gettop(l) == 0 || lua_isnil(l, 1)) {
+		NoSelectionLayout.reset();
+		return 0;
+	}
+	LuaCheckArgs(l, 1);
+	if (!lua_istable(l, 1)) {
+		LuaError(l, "incorrect argument");
+	}
+	NoSelectionStatsLayout layout;
+	for (lua_pushnil(l); lua_next(l, 1); lua_pop(l, 1)) {
+		const std::string_view key = LuaToString(l, -2);
+		if (key == "Cycle") {
+			CclGetPos(l, &layout.Cycle.x, &layout.Cycle.y);
+		} else if (key == "Players") {
+			CclGetPos(l, &layout.Players.x, &layout.Players.y);
+		} else if (key == "Right") {
+			layout.Right = LuaToNumber(l, -1);
+		} else if (key == "LineHeight") {
+			layout.LineHeight = LuaToNumber(l, -1);
+		} else if (key == "Box") {
+			layout.Box = LuaToNumber(l, -1);
+		} else if (key == "Gap") {
+			layout.Gap = LuaToNumber(l, -1);
+		} else {
+			LuaError(l, "Unsupported tag: %s", key.data());
+		}
+	}
+	NoSelectionLayout = layout;
+	return 0;
+}
+
 static int CclDefineButtonStyle(lua_State *l)
 {
 	LuaCheckArgs(l, 2);
@@ -862,6 +915,8 @@ static int CclDefineButtonStyle(lua_State *l)
 			b->TextReverseColor = LuaToString(l, -1);
 		} else if (value == "TextPos") {
 			CclGetPos(l, &b->TextX, &b->TextY);
+		} else if (value == "ScaleIcon") {
+			b->ScaleIcon = LuaToBoolean(l, -1);
 		} else if (value == "TextAlign") {
 			b->TextAlign = ToTextAlignment(LuaToString(l, -1));
 		} else if (value == "Default") {
@@ -1314,6 +1369,8 @@ void UserInterfaceCclRegister()
 	lua_register(Lua, "CopyButtonsForUnitType", CclCopyButtonsForUnitType);
 
 	lua_register(Lua, "DefineButtonStyle", CclDefineButtonStyle);
+	lua_register(Lua, "SetPopupAnchor", CclSetPopupAnchor);
+	lua_register(Lua, "SetNoSelectionStatsLayout", CclSetNoSelectionStatsLayout);
 
 	//
 	// Look and feel of units
