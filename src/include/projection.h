@@ -225,6 +225,26 @@ inline int TileVariant(int x, int y, int count)
 	return count > 1 ? static_cast<int>((h >> 4) % static_cast<unsigned int>(count)) : 0;
 }
 
+/// R9: ceiling of a / b for b > 0.
+inline int CeilDiv(int a, int b)
+{
+	return a >= 0 ? (a + b - 1) / b : -(-a / b);
+}
+
+/// R9: the screen pixels that ScreenToMap gives to one tile (D24), row by row. H: diamond height. (mapX, mapY): the
+/// tile's first map pixel relative to the camera origin. Rows and columns are relative to the view's top left. The
+/// shape depends on the camera's sub-tile offset at 1.5x, so it is computed per tile and not from a fixed picture.
+struct TileRows {
+	int lowA, highA, lowB, highB; ///< bounds of 2*row + column + 1 and of 2*row - column + 1
+	TileRows(int H, int mapX, int mapY) :
+		lowA(CeilDiv(mapX * H, 16)), highA(CeilDiv((mapX + 32) * H, 16)),
+		lowB(CeilDiv(mapY * H, 16)), highB(CeilDiv((mapY + 32) * H, 16)) {}
+	int Top() const { return CeilDiv(lowA + lowB - 2, 4); }
+	int Bottom() const { return CeilDiv(highA + highB - 2, 4); } ///< one past the last row that can hold a pixel
+	int First(int row) const { return std::max(lowA - 2 * row - 1, 2 * row + 2 - highB); }
+	int End(int row) const { return std::min(highA - 2 * row - 1, 2 * row + 2 - lowB); }
+};
+
 /// Map pixels per tile edge. Must equal the engine's PixelTileSize (checked by the tests).
 inline constexpr int TilePixels = 32;
 

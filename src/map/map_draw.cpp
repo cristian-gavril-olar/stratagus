@@ -337,12 +337,29 @@ void CViewport::DrawMapGridInViewport() const
 	}
 }
 
+void CViewport::FillTileDiamond(const Vec2i &tile, Uint32 colour, int alpha) const
+{
+	const PixelPos origin = Map.TilePosToMapPixelPos_TopLeft(this->MapPos) + this->Offset;
+	const PixelPos first = Map.TilePosToMapPixelPos_TopLeft(tile);
+	const Projection::TileRows rows(Projection::DiamondHeight(Projection::CurrentWorldScale), first.x - origin.x, first.y - origin.y);
+	for (int row = rows.Top(); row < rows.Bottom(); ++row) {
+		const int from = rows.First(row);
+		const int width = rows.End(row) - from;
+		if (width <= 0) {
+			continue;
+		}
+		if (alpha >= 255) {
+			Video.FillRectangleClip(colour, this->TopLeftPos.x + from, this->TopLeftPos.y + row, width, 1);
+		} else {
+			Video.FillTransRectangleClip(colour, this->TopLeftPos.x + from, this->TopLeftPos.y + row, width, 1, alpha);
+		}
+	}
+}
+
 void CViewport::DrawMapBackgroundIsoProcedural() const
 {
 	// R4 placeholder: a flat diamond per visible map tile, drawn as 32 rows of the same whole-pixel formula the
 	// projection uses (|dx|/32 + |dy|/16 <= 1 for a 64x32 tile). Not art; enough to test the projection.
-	const int H = Projection::DiamondHeight(Projection::CurrentWorldScale);
-	const int half = H / 2;  // half the diamond height (16 at 1x)
 	const PixelPos corners[2] = {this->TopLeftPos, this->BottomRightPos};
 	int minX = 1 << 30, minY = 1 << 30, maxX = -(1 << 30), maxY = -(1 << 30);
 	for (const PixelPos &c : {corners[0], corners[1], PixelPos(corners[0].x, corners[1].y), PixelPos(corners[1].x, corners[0].y)}) {
@@ -357,11 +374,7 @@ void CViewport::DrawMapBackgroundIsoProcedural() const
 			if (tx < 0 || ty < 0 || tx >= Map.Info.MapWidth || ty >= Map.Info.MapHeight) {
 				continue;
 			}
-			const PixelPos c = this->TilePosToScreen_Center(Vec2i(tx, ty));
-			for (int dy = -half; dy < half; ++dy) {
-				const int rowHalf = H * (half - std::abs(dy)) / half;   // full half-width H at the centre row
-				Video.FillRectangleClip(colour, c.x - rowHalf, c.y + dy, 2 * rowHalf, 1);
-			}
+			this->FillTileDiamond(Vec2i(tx, ty), colour, 255);
 		}
 	}
 }

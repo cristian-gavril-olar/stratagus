@@ -467,8 +467,6 @@ void CViewport::DrawMapFogIsoProcedural() const
 {
 	// R9 placeholder: a black diamond over each unseen tile and a dim one over each explored tile, placed with the same
 	// whole-pixel diamond formula as the ground. Visible tiles are not covered. Not art.
-	const int H = Projection::DiamondHeight(Projection::CurrentWorldScale);
-	const int half = H / 2;
 	const PixelPos corners[4] = {this->TopLeftPos, PixelPos(this->BottomRightPos.x, this->TopLeftPos.y),
 	                             PixelPos(this->TopLeftPos.x, this->BottomRightPos.y), this->BottomRightPos};
 	int minX = 1 << 30, minY = 1 << 30, maxX = -(1 << 30), maxY = -(1 << 30);
@@ -487,11 +485,7 @@ void CViewport::DrawMapFogIsoProcedural() const
 				continue;
 			}
 			const int alpha = (vis & CFogOfWar::VisionType::cExplored) ? 110 : 255;
-			const PixelPos c = this->TilePosToScreen_Center(Vec2i(tx, ty));
-			for (int dy = -half; dy < half; ++dy) {
-				const int rowHalf = H * (half - std::abs(dy)) / half;
-				Video.FillTransRectangleClip(ColorBlack, c.x - rowHalf, c.y + dy, 2 * rowHalf, 1, alpha);
-			}
+			this->FillTileDiamond(Vec2i(tx, ty), ColorBlack, alpha);
 		}
 	}
 }

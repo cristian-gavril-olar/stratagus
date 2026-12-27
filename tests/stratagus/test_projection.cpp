@@ -862,3 +862,28 @@ TEST_CASE("R8 sort: crowds near trees, a hall and a wall keep every touching pai
 	CHECK(checked > 10000);
 	CHECK(wrong == 0);
 }
+
+TEST_CASE("R9 TileRows: the filled pixels are exactly those ScreenToMap gives the tile, at every scale and offset")
+{
+	using Projection::ViewMode;
+	using Projection::WorldScale;
+	for (const WorldScale scale : {WorldScale::X1, WorldScale::X1_5, WorldScale::X2}) {
+		const int H = Projection::DiamondHeight(scale);
+		for (const auto &[mapX, mapY] : {std::pair<int, int>{0, 0}, {29, 30}, {-3, 2}, {-35, 61}}) {
+			const Projection::TileRows rows(H, mapX, mapY);
+			const Projection::ScreenPixel near = Projection::MapToScreen(ViewMode::Iso, scale, Projection::MapPixel{mapX, mapY});
+			int wrong = 0, owned = 0;
+			for (int row = near.y - 4; row < near.y + H + 4; ++row) {
+				for (int column = near.x - H - 4; column < near.x + H + 4; ++column) {
+					const Projection::MapPixel m = Projection::ScreenToMap(ViewMode::Iso, scale, Projection::ScreenPixel{column, row});
+					const bool is = m.x >= mapX && m.x < mapX + 32 && m.y >= mapY && m.y < mapY + 32;
+					const bool filled = row >= rows.Top() && row < rows.Bottom() && column >= rows.First(row) && column < rows.End(row);
+					owned += is;
+					wrong += is != filled;
+				}
+			}
+			CHECK(owned > H * H / 2);
+			CHECK(wrong == 0);
+		}
+	}
+}
