@@ -378,3 +378,26 @@ TEST_CASE("R2: one 32 px tile is a 2H x H diamond at each scale: 64x32, 96x48, 1
 		CHECK(std::abs((bottom.y - top.y) - H) <= 2);
 	}
 }
+
+// ---- R5: centring identity. The origin chosen by Center is target - ScreenToMap(half); the target must then project to half. ----
+
+TEST_CASE("R5: Iso centring identity: MapToScreen(target) - MapToScreen(target - ScreenToMap(half)) == half, at each scale")
+{
+	const Projection::WorldScale scales[] = {Projection::WorldScale::X1, Projection::WorldScale::X1_5, Projection::WorldScale::X2};
+	const Projection::ScreenPixel half{640, 400};
+	for (auto sc : scales) {
+		const Projection::MapPixel d = Projection::ScreenToMap(Projection::ViewMode::Iso, sc, half);
+		for (int tx : {40, 30, 50}) {
+			for (int ty : {40, 50, 30}) {
+				const Projection::MapPixel target{tx * 32 + 16, ty * 32 + 16};
+				const Projection::ScreenPixel a = Projection::MapToScreen(Projection::ViewMode::Iso, sc, target);
+				const Projection::MapPixel origin{target.x - d.x, target.y - d.y};
+				const Projection::ScreenPixel o = Projection::MapToScreen(Projection::ViewMode::Iso, sc, origin);
+				// Exact at 1x and 2x. At 1.5x the half-screen inverse is fractional, so whole-pixel floor rounding allows 1 px.
+				const int tol = (sc == Projection::WorldScale::X1_5) ? 1 : 0;
+				CHECK(std::abs((a.x - o.x) - half.x) <= tol);
+				CHECK(std::abs((a.y - o.y) - half.y) <= tol);
+			}
+		}
+	}
+}
