@@ -515,6 +515,9 @@ static void RedirectOutput()
 }
 #endif
 
+/// The -U argument, if given.
+static std::string WorldScaleFromCommandLine;
+
 void ParseCommandLine(int argc, char **argv, Parameters &parameters)
 {
 #ifdef DEBUG
@@ -662,11 +665,7 @@ void ParseCommandLine(int argc, char **argv, Parameters &parameters)
 					Usage();
 					exit(-1);
 				}
-				if (!autoScale) {
-					Projection::CurrentWorldScale = scale;
-				} else {
-					Projection::CurrentWorldScale = Projection::AutoWorldScale(Video.Height);
-				}
+				WorldScaleFromCommandLine = optarg; // applied once the picture's size is known
 				continue;
 			}
 			case 'W':
@@ -809,6 +808,25 @@ try {
 
 	// Setup video display
 	InitVideo();
+
+	// R3, D23: the world scale is -U, else the saved wc2.preferences.WorldScale, else "auto" from the picture's height
+	std::string scaleSetting = WorldScaleFromCommandLine;
+	if (scaleSetting.empty()) {
+		lua_getglobal(Lua, "wc2");
+		lua_getfield(Lua, -1, "preferences");
+		lua_getfield(Lua, -1, "WorldScale");
+		if (lua_isstring(Lua, -1)) {
+			scaleSetting = lua_tostring(Lua, -1);
+		}
+		lua_pop(Lua, 3);
+	}
+	bool autoScale = true;
+	Projection::WorldScale worldScale = Projection::WorldScale::X1;
+	if (!scaleSetting.empty() && !Projection::ParseWorldScaleSetting(scaleSetting.c_str(), autoScale, worldScale)) {
+		ErrorPrint("unknown saved world scale '%s'; valid values: %s\n", scaleSetting.c_str(), Projection::ScaleChoices());
+		autoScale = true;
+	}
+	Projection::CurrentWorldScale = autoScale ? Projection::AutoWorldScale(Video.Height) : worldScale;
 
 	PrintHeader();
 	PrintLicense();

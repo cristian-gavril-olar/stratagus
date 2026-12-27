@@ -557,6 +557,14 @@ static int CclFogStateForTest(lua_State *l)
 	return 2;
 }
 
+/// The height of a ground diamond at the current world scale: 32, 48 or 64.
+static int CclGetWorldScale(lua_State *l)
+{
+	LuaCheckArgs(l, 0);
+	lua_pushinteger(l, Projection::DiamondHeight(Projection::CurrentWorldScale));
+	return 1;
+}
+
 // R3: the view mode as a validated name for the saved setting. Unlike the test hook, these are part of the game's API.
 // GetViewMode() returns "classic" or "iso". SetViewMode(name) accepts only the names in ViewModeChoices(), otherwise errors.
 static int CclGetViewMode(lua_State *l)
@@ -3099,6 +3107,7 @@ void ScriptRegister()
 	lua_register(Lua, "DefineIsoTerrain", CclDefineIsoTerrain);
 	lua_register(Lua, "SetViewModeForTest", CclSetViewModeForTest);
 	lua_register(Lua, "GetViewMode", CclGetViewMode);
+	lua_register(Lua, "GetWorldScale", CclGetWorldScale);
 	lua_register(Lua, "FogStateForTest", CclFogStateForTest);
 	lua_register(Lua, "UnitScreenForTest", CclUnitScreenForTest);
 	lua_register(Lua, "SetViewMode", CclSetViewMode);
