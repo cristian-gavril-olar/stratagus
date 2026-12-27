@@ -6,6 +6,7 @@
 
 std::optional<NoSelectionStatsLayout> NoSelectionLayout;
 std::optional<PixelPos> PopupAnchor;
+int ResourceIconHeight = 0;
 
 std::string ShortenText(const std::string &text, int maxWidth,
                         const std::function<int(const std::string &)> &width)

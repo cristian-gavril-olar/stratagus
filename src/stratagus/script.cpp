@@ -334,6 +334,15 @@ static int CclViewportStateForTest(lua_State *l)
 	return 6;
 }
 
+// A7.4 test hook only: the pointer moves as if by the mouse; returns the number of the button under it, or -1
+static int CclHoverForTest(lua_State *l)
+{
+	LuaCheckArgs(l, 2);
+	HandleMouseMove(PixelPos(LuaToNumber(l, 1), LuaToNumber(l, 2)));
+	lua_pushinteger(l, ButtonAreaUnderCursor == ButtonArea::Button ? ButtonUnderCursor : -1);
+	return 1;
+}
+
 // R10 test hook only (read-only): the pointer position the game has, for checking that input arrives.
 static int CclCursorForTest(lua_State *l)
 {
@@ -3100,6 +3109,7 @@ void ScriptRegister()
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
 	lua_register(Lua, "ScrollForTest", CclScrollForTest);
 	lua_register(Lua, "CursorForTest", CclCursorForTest);
+	lua_register(Lua, "HoverForTest", CclHoverForTest);
 	lua_register(Lua, "SetNoOutlineForTest", CclSetNoOutlineForTest);
 	lua_register(Lua, "SetDarkOutlineForTest", CclSetDarkOutlineForTest);
 	lua_register(Lua, "DefineIsoGround", CclDefineIsoGround);

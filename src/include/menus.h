@@ -48,8 +48,14 @@ class ButtonStyle;
 ----------------------------------------------------------------------------*/
 
 /// Draw menu button
+#include "vec2i.h"
+
+class CGraphic;
+
 /// draw a frame smoothly scaled, player -1 for no team colour
 extern void DrawScaledFrame(CGraphic &graphic, unsigned frame, int x, int y, const PixelSize &size, int player);
+/// draw a resource icon, scaled to ResourceIconHeight if that is set
+extern void DrawResourceIcon(CGraphic &graphic, unsigned frame, int x, int y);
 extern void DrawUIButton(ButtonStyle *style, unsigned flags,
 						 int x, int y, std::string_view text, int player = -1);
 

@@ -582,8 +582,7 @@ void DrawResources()
 	// Draw all icons of resource.
 	for (int i = 0; i < FreeWorkersCount; ++i) {
 		if (UI.Resources[i].G) {
-			UI.Resources[i].G->DrawFrameClip(UI.Resources[i].IconFrame,
-											 UI.Resources[i].IconX, UI.Resources[i].IconY);
+			DrawResourceIcon(*UI.Resources[i].G, UI.Resources[i].IconFrame, UI.Resources[i].IconX, UI.Resources[i].IconY);
 		}
 	}
 	for (int i = 0; i < MaxCosts; ++i) {
@@ -598,9 +597,11 @@ void DrawResources()
 
 				label.Draw(UI.Resources[i].TextX, UI.Resources[i].TextY + 3, tmp);
 			} else {
-				label.SetFont(resourceAmount > 99999 ? GetSmallFont() : GetGameFont());
+				// a resource bar with its own icon size has room for six digits
+				const bool small = resourceAmount > 99999 && ResourceIconHeight == 0;
+				label.SetFont(small ? GetSmallFont() : GetGameFont());
 
-				label.Draw(UI.Resources[i].TextX, UI.Resources[i].TextY + (resourceAmount > 99999) * 3, resourceAmount);
+				label.Draw(UI.Resources[i].TextX, UI.Resources[i].TextY + small * 3, resourceAmount);
 			}
 		}
 	}
@@ -617,8 +618,9 @@ void DrawResources()
 	if (UI.Resources[ScoreCost].TextX != -1) {
 		const int score = ThisPlayer->Score;
 
-		label.SetFont(score > 99999 ? GetSmallFont() : GetGameFont());
-		label.Draw(UI.Resources[ScoreCost].TextX, UI.Resources[ScoreCost].TextY + (score > 99999) * 3, score);
+		const bool small = score > 99999 && ResourceIconHeight == 0;
+		label.SetFont(small ? GetSmallFont() : GetGameFont());
+		label.Draw(UI.Resources[ScoreCost].TextX, UI.Resources[ScoreCost].TextY + small * 3, score);
 	}
 	if (UI.Resources[FreeWorkersCount].TextX != -1) {
 		int textX = UI.Resources[FreeWorkersCount].TextX;
@@ -631,8 +633,7 @@ void DrawResources()
 			}
 		}
 		if (UI.Resources[FreeWorkersCount].G) {
-			UI.Resources[FreeWorkersCount].G->DrawFrameClip(UI.Resources[FreeWorkersCount].IconFrame,
-											 UI.Resources[FreeWorkersCount].IconX, UI.Resources[FreeWorkersCount].IconY);
+			DrawResourceIcon(*UI.Resources[FreeWorkersCount].G, UI.Resources[FreeWorkersCount].IconFrame, UI.Resources[FreeWorkersCount].IconX, UI.Resources[FreeWorkersCount].IconY);
 		}
 		label.SetFont(GetGameFont());
 		label.Draw(
@@ -1118,7 +1119,7 @@ static void InfoPanel_draw_stats(const NoSelectionStatsLayout &layout)
 			continue;
 		}
 		label.SetNormalColor(ThisPlayer->IsAllied(Players[i])   ? FontGreen
-		                     : ThisPlayer->IsEnemy(Players[i]) ? FontRed
+		                     : ThisPlayer->IsEnemy(Players[i]) ? layout.EnemyColor.empty() ? FontRed : layout.EnemyColor
 		                                                       : nc);
 		const int top = y + (font.Height() - layout.Box) / 2;
 		Video.DrawRectangleClip(ColorWhite, x, top, layout.Box, layout.Box);
