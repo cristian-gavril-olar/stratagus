@@ -651,6 +651,7 @@ void ParseCommandLine(int argc, char **argv, Parameters &parameters)
 					exit(-1);
 				}
 				Projection::CurrentViewMode = mode;
+				Projection::ViewModeFromCommandLine = true;
 				continue;
 			}
 			case 'U': {
@@ -791,6 +792,20 @@ try {
 	InitOnlineService();
 
 	LoadCcl(parameters.luaStartFilename, parameters.luaScriptArguments);
+
+	// R3: a saved view mode (wc2.preferences.ViewMode, written by the game's own preferences) applies unless -V was given.
+	if (!Projection::ViewModeFromCommandLine) {
+		lua_getglobal(Lua, "wc2");
+		lua_getfield(Lua, -1, "preferences");
+		lua_getfield(Lua, -1, "ViewMode");
+		if (lua_type(Lua, -1) == LUA_TSTRING) {
+			Projection::ViewMode saved = Projection::ViewMode::Classic;
+			if (Projection::ParseViewMode(lua_tostring(Lua, -1), saved)) {
+				Projection::CurrentViewMode = saved;
+			}
+		}
+		lua_pop(Lua, 3);
+	}
 
 	// Setup video display
 	InitVideo();

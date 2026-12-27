@@ -25,6 +25,7 @@ namespace Projection
 
 ViewMode CurrentViewMode = ViewMode::Classic;
 WorldScale CurrentWorldScale = WorldScale::X1;
+bool ViewModeFromCommandLine = false;
 
 bool ParseWorldScaleSetting(const char *text, bool &autoScale, WorldScale &out)
 {

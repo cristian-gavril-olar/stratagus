@@ -65,6 +65,8 @@ bool ParseWorldScaleSetting(const char *text, bool &autoScale, WorldScale &out);
 const char *ScaleChoices();
 /// The scale in use: set by -U; resolved from the picture height when the setting is auto (D23).
 extern WorldScale CurrentWorldScale;
+/// True when -V was given: a saved view-mode preference then does not apply.
+extern bool ViewModeFromCommandLine;
 
 /// Map pixels per tile edge. Must equal the engine's PixelTileSize (checked by the tests).
 inline constexpr int TilePixels = 32;
