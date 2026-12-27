@@ -908,6 +908,7 @@ void LoadFonts()
 		font.reset(new CFont(ident));
 	}
 	font->G = g;
+	font->CharWidth.clear(); // the widths belong to the old picture; measured again on next use
 	return font.get();
 }
 
