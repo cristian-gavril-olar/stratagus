@@ -1984,6 +1984,8 @@ int EditorSaveMapWithResize(std::string_view file, Vec2i newSize, Vec2i offset)
 /**
 **  Editor main event loop.
 */
+static bool EditorReplacedView = false; ///< R13: the player chose another view than the editor can use
+
 void EditorMainLoop()
 {
 	bool OldCommandLogDisabled = CommandLogDisabled;
@@ -2216,7 +2218,7 @@ void EditorMainLoop()
 
 	bool start = true;
 
-	if (Projection::CurrentViewMode == Projection::ViewMode::Classic) {
+	if (EditorReplacedView) {
 		UI.StatusLine.Set(_("The editor uses the classic view"));
 	}
 	while (Editor.Running) {
@@ -2294,7 +2296,8 @@ void StartEditor(const char *filename)
 	// R13: the editor works on the square grid only. It runs in the classic view and says so.
 	const Projection::ViewMode playing = Projection::CurrentViewMode;
 	Projection::CurrentViewMode = Projection::ViewMode::Classic;
-	if (playing != Projection::ViewMode::Classic) {
+	EditorReplacedView = playing != Projection::ViewMode::Classic;
+	if (EditorReplacedView) {
 		fprintf(stdout, "editor: the editor uses the classic view; the chosen view returns when you leave it\n");
 	}
 
