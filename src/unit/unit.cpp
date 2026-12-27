@@ -1715,6 +1715,11 @@ bool CUnit::IsVisibleInViewport(const CViewport &vp) const
 		return false;
 	}
 
+	return IsVisibleForDraw();
+}
+
+bool CUnit::IsVisibleForDraw() const
+{
 	if (!ThisPlayer) {
 		//FIXME: ARI: Added here for early game setup state by
 		// MakeAndPlaceUnit() from LoadMap(). ThisPlayer not yet set,

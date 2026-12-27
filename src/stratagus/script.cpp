@@ -368,7 +368,7 @@ static int CclUnitScreenForTest(lua_State *l)
 		if (unit->Player->Index != player || unit->Type->Ident != ident || !unit->IsAliveOnMap()) {
 			continue;
 		}
-		const PixelPos anchor = UI.SelectedViewport->MapToScreenPixelPos(unit->GetMapPixelPosTopLeft());
+		const PixelPos anchor = UnitScreenAnchor(*UI.SelectedViewport, unit->GetMapPixelPosTopLeft(), unit->Type->GetPixelSize());
 		const PixelPos centre = UI.SelectedViewport->MapToScreenPixelPos(unit->GetMapPixelPosCenter());
 		lua_pushinteger(l, anchor.x);
 		lua_pushinteger(l, anchor.y);

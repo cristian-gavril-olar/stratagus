@@ -266,6 +266,8 @@ public:
 
 	/// Returns true if unit is visible in a viewport. Only for ThisPlayer.
 	bool IsVisibleInViewport(const CViewport &vp) const;
+	/// Visibility to ThisPlayer (invisible, fog, discovered, destroyed); the same rules for Classic and Iso.
+	bool IsVisibleForDraw() const;
 
 	bool IsEnemy(const CPlayer &player) const;
 	bool IsEnemy(const CUnit &unit) const;
@@ -770,5 +772,9 @@ extern void UnitCclRegister();
 
 /// R7 (D7): the draw level used for ordering in this view. Classic: CUnit::GetDrawLevel(). Iso: flat, ground or air band.
 int UnitDrawLevelForView(const CUnit &unit);
+
+/// R7/R10: the draw anchor (top-left in screen pixels) of a unit whose footprint top-left is topLeftMap with size footprint.
+/// Classic: the projected top-left. Iso: the projected footprint centre minus half the footprint (B: centre, not corner).
+PixelPos UnitScreenAnchor(const CViewport &vp, PixelPos topLeftMap, PixelSize footprint);
 
 #endif // !__UNIT_H__

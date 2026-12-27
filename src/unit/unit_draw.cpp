@@ -910,6 +910,17 @@ static void DrawConstruction(const int player, const CConstructionFrame &cframe,
 /**
 **  Draw unit on map.
 */
+/// Draw anchor (see unit.h). Iso: the projected footprint centre minus half the footprint, so the sprite is centred on its footprint.
+PixelPos UnitScreenAnchor(const CViewport &vp, PixelPos topLeftMap, PixelSize footprint)
+{
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		const PixelPos centre(topLeftMap.x + footprint.x / 2, topLeftMap.y + footprint.y / 2);
+		const PixelPos c = vp.MapToScreenPixelPos(centre);
+		return PixelPos(c.x - footprint.x / 2, c.y - footprint.y / 2);
+	}
+	return vp.MapToScreenPixelPos(topLeftMap);
+}
+
 void CUnit::Draw(const CViewport &vp) const
 {
 	int frame;
@@ -931,7 +942,7 @@ void CUnit::Draw(const CViewport &vp) const
 	UnitAction action = this->CurrentAction();
 	PixelPos screenPos;
 	if (ReplayRevealMap || IsVisible || this->Seen.Type == nullptr) {
-		screenPos = vp.MapToScreenPixelPos(this->GetMapPixelPosTopLeft());
+		screenPos = UnitScreenAnchor(vp, this->GetMapPixelPosTopLeft(), this->Type->GetPixelSize());
 		type = this->Type;
 		frame = this->Frame;
 		state = (action == UnitAction::Built) | ((action == UnitAction::UpgradeTo) << 1);
@@ -952,7 +963,7 @@ void CUnit::Draw(const CViewport &vp) const
 		}
 	} else {
 		// R6: the remembered sub-tile offset (IX, IY) is map space. Project it with the tile, never add it to the screen.
-		screenPos = vp.MapToScreenPixelPos(Map.TilePosToMapPixelPos_TopLeft(this->Seen.tilePos) + PixelDiff(this->Seen.IX, this->Seen.IY));
+		screenPos = UnitScreenAnchor(vp, Map.TilePosToMapPixelPos_TopLeft(this->Seen.tilePos) + PixelDiff(this->Seen.IX, this->Seen.IY), this->Seen.Type->GetPixelSize());
 		frame = this->Seen.Frame;
 		type = this->Seen.Type;
 		constructed = this->Seen.Constructed;
@@ -1075,21 +1086,14 @@ static bool IsoUsesLiveState(const CUnit &unit)
 	return ReplayRevealMap || unit.IsVisible(*ThisPlayer) || unit.Seen.Type == nullptr;
 }
 
-/// R7 (D7, Iso): flat (dying or ground-type objects) stay under the ground band; flyers stay over it; all else is the ground band.
+/// R7 (D7, Iso): the unit's band, from its live state, or from its remembered type when Draw would draw it from memory.
 static int IsoEffectiveLevel(const CUnit &unit)
 {
-	const bool live = IsoUsesLiveState(unit);
-	const CUnitType *type = live ? unit.Type : unit.Seen.Type;
-	const bool dying = live && unit.CurrentAction() == UnitAction::Die;
-	const int raw = live ? unit.GetDrawLevel() : type->DrawLevel;
-	constexpr int groundBand = 40;
-	if (dying || type->DrawLevel <= 10) {
-		return std::min(raw, groundBand - 1);
+	if (IsoUsesLiveState(unit)) {
+		return Projection::IsoBandLevel(unit.GetDrawLevel(), unit.Type->DrawLevel,
+		                                unit.CurrentAction() == UnitAction::Die, unit.Type->MoveType == EMovement::Fly);
 	}
-	if (live && type->MoveType == EMovement::Fly) {
-		return std::max(raw, groundBand + 1);
-	}
-	return groundBand;
+	return Projection::IsoBandLevel(unit.Seen.Type->DrawLevel, unit.Seen.Type->DrawLevel, false, false);
 }
 
 /// R7 (D6, Iso): the unit's footprint in map pixels, from its sub-tile position (IX, IY), so a moving unit is ordered where it is.
@@ -1137,7 +1141,8 @@ std::vector<CUnit *> FindAndSortUnits(const CViewport &vp)
 			const PixelPos sp = vp.MapToScreenPixelPos(unit->GetMapPixelPosCenter());
 			const PixelSize sz = unit->Type->GetPixelSize();
 			return sp.x + sz.x / 2 >= vp.TopLeftPos.x && sp.x - sz.x / 2 <= vp.BottomRightPos.x
-			    && sp.y + sz.y / 2 >= vp.TopLeftPos.y && sp.y - sz.y / 2 <= vp.BottomRightPos.y;
+			    && sp.y + sz.y / 2 >= vp.TopLeftPos.y && sp.y - sz.y / 2 <= vp.BottomRightPos.y
+			    && unit->IsVisibleForDraw();
 		});
 		SortIsoByFootprint(isoTable);
 		return isoTable;

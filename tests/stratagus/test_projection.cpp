@@ -1,3 +1,4 @@
+#include <algorithm>
 //      _________ __                 __
 //      Stratagus - A free fantasy real time strategy game engine
 /**@name test_projection.cpp - Tests for projection.h (ALEONAS-TALES-GRAPHICS-PLAN.md, cards R1 and R1.1). */
@@ -500,24 +501,71 @@ TEST_CASE("R7: draw levels stay separate: a higher level always draws after a lo
 
 // ---- R7: fallback for a cycle, and moving units by pixel footprint ----
 
-TEST_CASE("R7: a cycle releases its lowest unplaced item in base order; an item in front of the cycle stays last")
+TEST_CASE("R7: a symmetric cycle with an item in front: the front item stays last, whatever the input order")
 {
-	// Relation: 0 before 1, 1 before 2, 2 before 0 (a cycle), and 3 is after everything (in front of the cycle).
+	// rel is symmetric: 0 before 1, 1 before 2, 2 before 0 (a real cycle); 3 is in front of every item.
 	auto rel = [](const Projection::Footprint &a, const Projection::Footprint &b) {
 		const int ia = a.x0, ib = b.x0;   // footprints here carry their index in x0
-		if (ia == 0 && ib == 1) return -1;
-		if (ia == 1 && ib == 2) return -1;
-		if (ia == 2 && ib == 0) return -1;
-		if (ia == 3 || ib == 3) return ia == 3 ? 1 : -1;
+		auto before = [](int p, int q) { return (p == 0 && q == 1) || (p == 1 && q == 2) || (p == 2 && q == 0); };
+		if (before(ia, ib)) return -1;
+		if (before(ib, ia)) return 1;
+		if (ia == 3 && ib != 3) return 1;
+		if (ib == 3 && ia != 3) return -1;
 		return 0;
 	};
-	std::vector<FakeDrawItem> items = {
+	const std::vector<FakeDrawItem> base = {
 		{0, 1, {3, 0, 4, 1}}, {0, 2, {0, 0, 1, 1}}, {0, 3, {1, 0, 2, 1}}, {0, 4, {2, 0, 3, 1}},
 	};
-	Projection::SortByRelation(items, [](const FakeDrawItem &i) { return i.level; },
-	                           [](const FakeDrawItem &i) { return i.number; }, [](const FakeDrawItem &i) { return i.fp; }, rel);
-	CHECK(items.size() == 4);
-	CHECK(items.back().fp.x0 == 3);  // the item in front of the cycle is still last
+	for (int rotation = 0; rotation < 4; ++rotation) {
+		std::vector<FakeDrawItem> items = base;
+		std::rotate(items.begin(), items.begin() + rotation, items.end());
+		Projection::SortByRelation(items, [](const FakeDrawItem &i) { return i.level; },
+		                           [](const FakeDrawItem &i) { return i.number; }, [](const FakeDrawItem &i) { return i.fp; }, rel);
+		REQUIRE(items.size() == 4);
+		CHECK(items.back().fp.x0 == 3);  // the item in front of the cycle is last
+	}
+}
+
+TEST_CASE("R7: a real footprint cycle is drawn as a permutation with exactly one violated pair")
+{
+	// Footprints (x0,y0,x1,y1) that form the cycle 0 -> 2 -> 1 -> 3 -> 0 under FootprintOrder.
+	const std::vector<Projection::Footprint> fps = {{2, 8, 5, 10}, {6, 2, 11, 6}, {5, 5, 6, 10}, {3, 7, 7, 8}};
+	std::vector<FakeDrawItem> items;
+	for (int i = 0; i < 4; ++i) {
+		items.push_back({0, i + 1, fps[i]});
+	}
+	Projection::SortIsoByFootprint(items, [](const FakeDrawItem &i) { return i.level; },
+	                              [](const FakeDrawItem &i) { return i.number; }, [](const FakeDrawItem &i) { return i.fp; });
+	REQUIRE(items.size() == 4);
+	std::vector<int> seen;
+	for (const auto &i : items) {
+		seen.push_back(i.number);
+	}
+	std::sort(seen.begin(), seen.end());
+	CHECK(seen == std::vector<int>{1, 2, 3, 4});
+	// Count pairs drawn against FootprintOrder (a cycle must violate at least one pair; the rule should violate exactly one).
+	int violated = 0;
+	for (size_t x = 0; x < items.size(); ++x) {
+		for (size_t y = x + 1; y < items.size(); ++y) {
+			const int order = Projection::FootprintOrder(items[x].fp, items[y].fp);
+			if (order == 1) {
+				++violated;  // y must come before x, but x is drawn first
+			}
+		}
+	}
+	CHECK(violated == 1);
+}
+
+TEST_CASE("R7: the Iso band rule with the real levels: peasant 19, hall 20, a hall under construction, footman 40, corpse, flyer, dying flyer")
+{
+	CHECK(Projection::IsoBandLevel(19, 19, false, false) == 40);  // peasant: ground band
+	CHECK(Projection::IsoBandLevel(20, 20, false, false) == 40);  // hall: ground band
+	CHECK(Projection::IsoBandLevel(10, 20, false, false) == 40);  // hall under construction: GetDrawLevel 10, type 20: still ground
+	CHECK(Projection::IsoBandLevel(40, 40, false, false) == 40);  // footman: ground band
+	CHECK(Projection::IsoBandLevel(5, 5, false, false) == 5);     // corpse-type object (level <= 10): flat, below the band
+	CHECK(Projection::IsoBandLevel(30, 30, false, true) == 41);   // living flyer: above the band
+	CHECK(Projection::IsoBandLevel(30, 30, true, true) == 30);    // dying flyer: flat, below the band
+	CHECK(Projection::IsoBandLevel(39, 39, true, false) == 39);   // dying ground unit: flat, capped below the band
 }
 
 TEST_CASE("R7: a moving unit is ordered by its pixel footprint: behind at start, halfway and end of a step beside a hall")

@@ -83,8 +83,10 @@ struct Footprint {
 /// and 0 when neither is behind (they overlap on the map, or are separated in conflicting directions and do not overlap on screen).
 int FootprintOrder(const Footprint &a, const Footprint &b);
 
-/// R7 (D6, Iso): order items for drawing by footprint. Base order: draw level, then number. Inside each draw level the
-/// footprint relations (FootprintOrder) are topologically sorted, ties by the base order. A cycle keeps the remaining items in base order.
+/// R7 (D6, Iso): order items by a relation. Base order: draw level, then number. Inside each draw level band the relation
+/// (rel(a, b) == -1 when a is drawn before b, +1 when after, 0 when unordered) is topologically sorted, ties by base order.
+/// A cycle is broken by Opus's rule: walk from the lowest unplaced item to its lowest unplaced predecessor until an item repeats;
+/// that item is on the cycle and is released.
 template <typename T, typename LevelFn, typename NumberFn, typename FootFn, typename RelFn>
 void SortByRelation(std::vector<T> &items, LevelFn level, NumberFn number, FootFn foot, RelFn rel)
 {
@@ -94,6 +96,7 @@ void SortByRelation(std::vector<T> &items, LevelFn level, NumberFn number, FootF
 		}
 		return number(a) < number(b);
 	});
+	const size_t none = static_cast<size_t>(-1);
 	size_t begin = 0;
 	while (begin < items.size()) {
 		const int lv = level(items[begin]);
@@ -103,15 +106,18 @@ void SortByRelation(std::vector<T> &items, LevelFn level, NumberFn number, FootF
 		}
 		const size_t m = end - begin;
 		std::vector<std::vector<size_t>> after(m);
+		std::vector<std::vector<size_t>> before(m);
 		std::vector<int> pending(m, 0);
 		for (size_t a = 0; a < m; ++a) {
 			for (size_t b = a + 1; b < m; ++b) {
 				const int order = rel(foot(items[begin + a]), foot(items[begin + b]));
 				if (order == -1) {
 					after[a].push_back(b);
+					before[b].push_back(a);
 					pending[b]++;
 				} else if (order == 1) {
 					after[b].push_back(a);
+					before[a].push_back(b);
 					pending[a]++;
 				}
 			}
@@ -124,14 +130,35 @@ void SortByRelation(std::vector<T> &items, LevelFn level, NumberFn number, FootF
 		}
 		std::vector<T> ordered;
 		std::vector<bool> placed(m, false);
-		size_t lowestUnplaced = 0;
 		while (ordered.size() < m) {
 			if (ready.empty()) {
-				// A cycle: release the lowest unplaced item in base order, so items in front of the cycle keep their order.
-				while (placed[lowestUnplaced]) {
-					++lowestUnplaced;
+				// Cycle: walk back through unplaced predecessors from the lowest unplaced item until one repeats.
+				size_t cur = 0;
+				while (placed[cur]) {
+					++cur;
 				}
-				ready.push(lowestUnplaced);
+				std::vector<size_t> onPath(m, none);
+				size_t step = 0;
+				size_t chosen = cur;
+				while (true) {
+					onPath[cur] = step++;
+					size_t next = none;
+					for (size_t p : before[cur]) {
+						if (!placed[p] && (next == none || p < next)) {
+							next = p;
+						}
+					}
+					if (next == none) {
+						chosen = cur;
+						break;
+					}
+					if (onPath[next] != none) {
+						chosen = next;
+						break;
+					}
+					cur = next;
+				}
+				ready.push(chosen);
 			}
 			const size_t u = ready.top();
 			ready.pop();
@@ -151,6 +178,21 @@ void SortByRelation(std::vector<T> &items, LevelFn level, NumberFn number, FootF
 		}
 		begin = end;
 	}
+}
+
+/// R7 (D7): the Iso draw band for a unit. raw: the unit's draw level in this state; typeLevel: its type's draw level;
+/// dying: in its death action; flying: a living flyer. Flat objects (dying or type level <= 10) stay under the ground band (40),
+/// flyers stay over it (41 or more), everything else (peasants, footmen, buildings even under construction) is the ground band.
+inline int IsoBandLevel(int raw, int typeLevel, bool dying, bool flying)
+{
+	constexpr int groundBand = 40;
+	if (dying || typeLevel <= 10) {
+		return std::min(raw, groundBand - 1);
+	}
+	if (flying) {
+		return std::max(raw, groundBand + 1);
+	}
+	return groundBand;
 }
 
 /// R7 (D6, Iso): order items by footprint (FootprintOrder) inside each draw level band.
