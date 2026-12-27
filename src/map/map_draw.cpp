@@ -795,6 +795,13 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 		const std::vector<Missile *> missiletable = FindAndSortMissiles(*this);
 		const std::vector<CParticle *> particletable = ParticleManager.prepareToDraw(*this);
 
+		// selection markings lie on the ground: all of them before the first picture
+		for (const WorldItem &item : unittable) {
+			if (item.Unit != nullptr) {
+				DrawIsoGroundMark(*this, *item.Unit);
+			}
+		}
+
 		const size_t nunits = unittable.size();
 		const size_t nmissiles = missiletable.size();
 		const size_t nparticles = particletable.size();

@@ -662,6 +662,9 @@ extern void CleanUnits();
 //--------------------
 /// Draw nothing around unit
 extern void DrawSelectionNone(IntColor, int, int, int, int);
+class CViewport;
+/// Iso with replacement art: the selection marking on the ground, drawn before any picture
+extern void DrawIsoGroundMark(const CViewport &vp, const CUnit &unit);
 /// Draw circle around unit
 extern void DrawSelectionCircle(IntColor, int, int, int, int);
 /// Draw circle filled with alpha around unit
