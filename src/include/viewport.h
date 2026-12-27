@@ -144,6 +144,8 @@ private:
 	 */
 	template<bool graphicalTileIsLogicalTile>
 	void DrawMapBackgroundInViewport(const fieldHighlightChecker highlightChecker = nullptr) const;
+	/// R4 (Iso only, procedural placeholder): diamond ground per tile at its projected centre.
+	void DrawMapBackgroundIsoProcedural() const;
 	/// Draw the map fog of war
 	void DrawMapFogOfWar();
 	/// Adjust fog of war surface to viewport

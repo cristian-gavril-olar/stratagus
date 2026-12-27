@@ -41,6 +41,7 @@
 #include "iolib.h"
 #include "parameters.h"
 #include "stratagus.h"
+#include "projection.h"
 #include "actions.h"
 #include "translate.h"
 #include "trigger.h"
@@ -295,6 +296,20 @@ static int CclSavePreferences(lua_State *l)
 **
 **  @return   0 in success, else exit.
 */
+// R4 test hook only: SetViewModeForTest("iso") or ("classic"). The game's own scripts never call it; the default is Classic.
+static int CclSetViewModeForTest(lua_State *l)
+{
+	const std::string mode(LuaToString(l, 1));
+	if (mode == "iso") {
+		Projection::CurrentViewMode = Projection::ViewMode::Iso;
+	} else if (mode == "classic") {
+		Projection::CurrentViewMode = Projection::ViewMode::Classic;
+	} else {
+		LuaError(l, "SetViewModeForTest: 'iso' or 'classic'");
+	}
+	return 0;
+}
+
 // B6 test hook: the engine's own sync hash (SyncHash, src/action/actions.cpp), read only.
 static int CclSyncHashValue(lua_State *l)
 {
@@ -2707,6 +2722,7 @@ void ScriptRegister()
 	lua_register(Lua, "Load", CclLoad);
 	lua_register(Lua, "SaveScreenshotPNG", CclSaveScreenshotPNG);
 	lua_register(Lua, "SyncHashValue", CclSyncHashValue);
+	lua_register(Lua, "SetViewModeForTest", CclSetViewModeForTest);
 	lua_register(Lua, "LoadBuffer", CclLoadBuffer);
 
 	lua_register(Lua, "DebugPrint", CclDebugPrint);

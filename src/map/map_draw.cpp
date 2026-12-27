@@ -273,9 +273,42 @@ void CViewport::DrawMapGridInViewport() const
 	}
 }
 
+void CViewport::DrawMapBackgroundIsoProcedural() const
+{
+	// R4 placeholder: a flat diamond per visible map tile, drawn as 32 rows of the same whole-pixel formula the
+	// projection uses (|dx|/32 + |dy|/16 <= 1 for a 64x32 tile). Not art; enough to test the projection.
+	const int H = Projection::DiamondHeight(Projection::WorldScale::X1);
+	const int half = H / 2;  // half the diamond height (16 at 1x)
+	const PixelPos corners[2] = {this->TopLeftPos, this->BottomRightPos};
+	int minX = 1 << 30, minY = 1 << 30, maxX = -(1 << 30), maxY = -(1 << 30);
+	for (const PixelPos &c : {corners[0], corners[1], PixelPos(corners[0].x, corners[1].y), PixelPos(corners[1].x, corners[0].y)}) {
+		const Vec2i t = Map.MapPixelPosToTilePos(this->ScreenToMapPixelPos(c));
+		const int tx = t.x, ty = t.y;
+		minX = std::min(minX, tx); minY = std::min(minY, ty);
+		maxX = std::max(maxX, tx); maxY = std::max(maxY, ty);
+	}
+	const Uint32 colour = Video.MapRGB(TheScreen->format, 52, 92, 40);
+	for (int ty = minY - 3; ty <= maxY + 3; ++ty) {
+		for (int tx = minX - 3; tx <= maxX + 3; ++tx) {
+			if (tx < 0 || ty < 0 || tx >= Map.Info.MapWidth || ty >= Map.Info.MapHeight) {
+				continue;
+			}
+			const PixelPos c = this->TilePosToScreen_Center(Vec2i(tx, ty));
+			for (int dy = -half; dy < half; ++dy) {
+				const int rowHalf = H * (half - std::abs(dy)) / half;   // full half-width H at the centre row
+				Video.FillRectangleClip(colour, c.x - rowHalf, c.y + dy, 2 * rowHalf, 1);
+			}
+		}
+	}
+}
+
 template<bool graphicalTileIsLogicalTile>
 void CViewport::DrawMapBackgroundInViewport(const fieldHighlightChecker highlightChecker /* = nullptr */) const
 {
+	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+		this->DrawMapBackgroundIsoProcedural();
+		return;
+	}
 	int ex = this->BottomRightPos.x;
 	int ey = this->BottomRightPos.y;
 	int sy = this->MapPos.y;
