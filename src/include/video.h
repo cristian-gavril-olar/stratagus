@@ -152,6 +152,13 @@ public:
 
 	void Load(bool grayscale = false);
 	void Flip();
+	/// Mirrored copies are made with blending off; pictures with an alpha channel need it on (isometric overlay).
+	void BlendMirrored()
+	{
+		if (SurfaceFlip && SurfaceFlip->format->BytesPerPixel == 4) {
+			SDL_SetSurfaceBlendMode(SurfaceFlip, SDL_BLENDMODE_BLEND);
+		}
+	}
 	void Resize(int w, int h);
 	void ResizeKeepRatio(int w, int h);
 	void SetOriginalSize();

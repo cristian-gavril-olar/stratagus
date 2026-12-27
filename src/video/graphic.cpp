@@ -798,7 +798,7 @@ void CGraphic::Flip()
 		case 3:
 			for (int i = 0; i < s->h; ++i) {
 				for (int j = 0; j < s->w; ++j) {
-					memcpy(&((char *)s->pixels)[j + i * s->pitch],
+					memcpy(&((char *)s->pixels)[j * 3 + i * s->pitch],
 						   &((char *)mSurface->pixels)[(s->w - j - 1) * 3 + i * mSurface->pitch], 3);
 				}
 			}
@@ -806,7 +806,7 @@ void CGraphic::Flip()
 		case 4: {
 			for (int i = 0; i < s->h; ++i) {
 				for (int j = 0; j < s->w; ++j) {
-					memcpy(&((char *)s->pixels)[j + i * s->pitch],
+					memcpy(&((char *)s->pixels)[j * 4 + i * s->pitch],
 						   &((char *)mSurface->pixels)[(s->w - j - 1) * 4 + i * mSurface->pitch], 4);
 				}
 			}

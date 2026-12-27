@@ -816,9 +816,13 @@ void DrawUnitType(const CUnitType &type, CPlayerColorGraphic *sprite, int colorI
 	PixelPos pos = screenPos;
 	PixelSize size(type.Width, type.Height);
 	PixelPos offset = type.Offset;
+	CPlayerColorGraphic *mask = nullptr;
+	bool fullColour = false;
 	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
 		if (const IsoOverlay::Variant *variant = IsoOverlay::Find(sprite)) {
 			sprite = variant->Sprite.get();
+			mask = variant->Mask.get();
+			fullColour = sprite->getSurface()->format->BytesPerPixel != 1;
 			size = variant->Size;
 			offset = variant->Offset;
 		} else {
@@ -830,11 +834,34 @@ void DrawUnitType(const CUnitType &type, CPlayerColorGraphic *sprite, int colorI
 	pos.y -= (size.y - type.TileHeight * PixelTileSize.y) / 2;
 	pos += offset;
 
+	// D12: a full-colour replacement is drawn as it is, then its team mask through the team-colour path
+	auto draw = [&](int index, bool mirrored) {
+		if (!fullColour) {
+			if (mirrored) {
+				sprite->DrawPlayerColorFrameClipX(colorIndex, index, pos.x, pos.y);
+			} else {
+				sprite->DrawPlayerColorFrameClip(colorIndex, index, pos.x, pos.y);
+			}
+			return;
+		}
+		if (mirrored) {
+			sprite->DrawFrameClipX(index, pos.x, pos.y);
+			if (mask) {
+				mask->DrawPlayerColorFrameClipX(colorIndex, index, pos.x, pos.y);
+			}
+		} else {
+			sprite->DrawFrameClip(index, pos.x, pos.y);
+			if (mask) {
+				mask->DrawPlayerColorFrameClip(colorIndex, index, pos.x, pos.y);
+			}
+		}
+	};
+
 	if (type.Flip) {
 		if (frame < 0) {
-			sprite->DrawPlayerColorFrameClipX(colorIndex, -frame - 1, pos.x, pos.y);
+			draw(-frame - 1, true);
 		} else {
-			sprite->DrawPlayerColorFrameClip(colorIndex, frame, pos.x, pos.y);
+			draw(frame, false);
 		}
 	} else {
 		const int row = type.NumDirections / 2 + 1;
@@ -844,7 +871,7 @@ void DrawUnitType(const CUnitType &type, CPlayerColorGraphic *sprite, int colorI
 		} else {
 			frame = (frame / row) * type.NumDirections + frame % row;
 		}
-		sprite->DrawPlayerColorFrameClip(colorIndex, frame, pos.x, pos.y);
+		draw(frame, false);
 	}
 }
 

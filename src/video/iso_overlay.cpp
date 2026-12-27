@@ -97,10 +97,24 @@ void Load(const CGraphic *classic, const std::string &classicPath, const PixelSi
 	Variant variant;
 	variant.Size = PixelSize(Scaled(declared.Size.x), Scaled(declared.Size.y));
 	variant.Offset = PixelPos(Scaled(declared.Offset.x), Scaled(declared.Offset.y));
-	variant.Sprite = CPlayerColorGraphic::New(file.generic_string(), variant.Size.x, variant.Size.y);
-	variant.Sprite->Load();
-	if (flip) {
-		variant.Sprite->Flip();
+	auto load = [&](const fs::path &name) {
+		auto graphic = CPlayerColorGraphic::New(name.generic_string(), variant.Size.x, variant.Size.y);
+		graphic->Load();
+		if (flip) {
+			graphic->Flip();
+			graphic->BlendMirrored();
+		}
+		return graphic;
+	};
+	variant.Sprite = load(file);
+	// D12/D13: a full-colour picture has no palette to carry the team colour, so it needs <name>_team.png
+	if (variant.Sprite->getSurface()->format->BytesPerPixel != 1) {
+		const fs::path mask = file.parent_path() / (file.stem().generic_string() + "_team.png");
+		if (fs::exists(mask)) {
+			variant.Mask = load(mask);
+		} else {
+			printf("iso-team-mask-missing: %s\n", file.generic_string().c_str());
+		}
 	}
 	Variants[classic] = variant;
 }

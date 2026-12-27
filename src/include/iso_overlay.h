@@ -32,6 +32,7 @@ namespace IsoOverlay
 /// The picture drawn in place of a Classic one.
 struct Variant {
 	std::shared_ptr<CPlayerColorGraphic> Sprite;
+	std::shared_ptr<CPlayerColorGraphic> Mask; ///< D12: team colour of a full-colour picture, or null
 	PixelSize Size;    ///< frame size at the current scale
 	PixelPos Offset;   ///< sprite offset at the current scale
 };
