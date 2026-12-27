@@ -328,13 +328,15 @@ static int CclTileScreenCenterForTest(lua_State *l)
 // R10 test hook only (read-only): how many units are selected, and the tile of the first one.
 static int CclSelectedForTest(lua_State *l)
 {
+	// Returns the count, then the tile x and y of up to the first eight selected units.
 	lua_pushinteger(l, static_cast<lua_Integer>(Selected.size()));
-	if (!Selected.empty()) {
-		lua_pushinteger(l, Selected[0]->tilePos.x);
-		lua_pushinteger(l, Selected[0]->tilePos.y);
-		return 3;
+	int n = 1;
+	for (size_t i = 0; i < Selected.size() && i < 8; ++i, ++n) {
+		lua_pushinteger(l, Selected[i]->tilePos.x);
+		lua_pushinteger(l, Selected[i]->tilePos.y);
+		n += 1;
 	}
-	return 1;
+	return n;
 }
 
 // R4 test hook only: SetViewModeForTest("iso") or ("classic"). The game's own scripts never call it; the default is Classic.
