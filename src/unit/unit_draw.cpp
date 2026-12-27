@@ -34,6 +34,7 @@
 --  Includes
 ----------------------------------------------------------------------------*/
 
+#include <queue>
 #include <vector>
 
 #include "stratagus.h"
@@ -1069,6 +1070,75 @@ static inline bool DrawLevelCompare(const CUnit *c1, const CUnit *c2)
 **  @return Table of units to return in sorted order
 **
 */
+/**
+** R7 (D6, Iso): order units for drawing by footprint. Base order is draw level then unit number; inside each draw level
+** band the footprint relations (Projection::FootprintOrder) are topologically sorted, ties broken by the base order.
+** A cycle (possible with three overlapping footprints) keeps the remaining units in base order.
+*/
+static void SortIsoByFootprint(std::vector<CUnit *> &units)
+{
+	std::stable_sort(units.begin(), units.end(), [](const CUnit *a, const CUnit *b) {
+		if (a->GetDrawLevel() != b->GetDrawLevel()) {
+			return a->GetDrawLevel() < b->GetDrawLevel();
+		}
+		return UnitNumber(*a) < UnitNumber(*b);
+	});
+	auto footprintOf = [](const CUnit *u) {
+		return Projection::Footprint{u->tilePos.x, u->tilePos.y, u->tilePos.x + u->Type->TileWidth, u->tilePos.y + u->Type->TileHeight};
+	};
+	size_t begin = 0;
+	while (begin < units.size()) {
+		const int level = units[begin]->GetDrawLevel();
+		size_t end = begin;
+		while (end < units.size() && units[end]->GetDrawLevel() == level) {
+			++end;
+		}
+		const size_t m = end - begin;
+		std::vector<std::vector<size_t>> after(m);
+		std::vector<int> pending(m, 0);
+		for (size_t a = 0; a < m; ++a) {
+			for (size_t b = a + 1; b < m; ++b) {
+				const int order = Projection::FootprintOrder(footprintOf(units[begin + a]), footprintOf(units[begin + b]));
+				if (order == -1) {
+					after[a].push_back(b);
+					pending[b]++;
+				} else if (order == 1) {
+					after[b].push_back(a);
+					pending[a]++;
+				}
+			}
+		}
+		std::priority_queue<size_t, std::vector<size_t>, std::greater<size_t>> ready;
+		for (size_t i = 0; i < m; ++i) {
+			if (pending[i] == 0) {
+				ready.push(i);
+			}
+		}
+		std::vector<CUnit *> ordered;
+		std::vector<bool> placed(m, false);
+		while (!ready.empty()) {
+			const size_t u = ready.top();
+			ready.pop();
+			placed[u] = true;
+			ordered.push_back(units[begin + u]);
+			for (size_t v : after[u]) {
+				if (--pending[v] == 0) {
+					ready.push(v);
+				}
+			}
+		}
+		for (size_t i = 0; i < m; ++i) {
+			if (!placed[i]) {
+				ordered.push_back(units[begin + i]);
+			}
+		}
+		for (size_t i = 0; i < m; ++i) {
+			units[begin + i] = ordered[i];
+		}
+		begin = end;
+	}
+}
+
 std::vector<CUnit *> FindAndSortUnits(const CViewport &vp)
 {
 	if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
@@ -1091,7 +1161,7 @@ std::vector<CUnit *> FindAndSortUnits(const CViewport &vp)
 			return sp.x + sz.x / 2 >= vp.TopLeftPos.x && sp.x - sz.x / 2 <= vp.BottomRightPos.x
 			    && sp.y + sz.y / 2 >= vp.TopLeftPos.y && sp.y - sz.y / 2 <= vp.BottomRightPos.y;
 		});
-		ranges::sort(isoTable, DrawLevelCompare);
+		SortIsoByFootprint(isoTable);
 		return isoTable;
 	}
 	//  Select all units touching the viewpoint.
