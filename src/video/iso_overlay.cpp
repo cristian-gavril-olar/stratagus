@@ -288,6 +288,7 @@ void Load(const CGraphic *classic, const std::string &classicPath, const PixelSi
 		}
 	}
 	LoadCurrent(classic, classicPath, classicSize, classicOffset, flip, teamColour);
+	Filled[ScaleIndex(Projection::CurrentWorldScale)] = true;   // the current table holds this record now
 }
 
 void FillScale(int index)
@@ -302,6 +303,19 @@ void FillScale(int index)
 	}
 	Projection::CurrentWorldScale = saved;
 	Filled[index] = true;
+}
+
+void RecordCounts(int &total, int &orphans)
+{
+	total = static_cast<int>(Requests.size());
+	orphans = 0;
+	for (const LoadRequest &r : Requests) {
+		bool inFilled = false;
+		for (int i = 0; i < 3; ++i) {
+			inFilled = inFilled || (Filled[i] && VariantsByScale[i].count(r.Classic) != 0);
+		}
+		orphans += inFilled ? 0 : 1;
+	}
 }
 
 void SetWorldScale(int index)

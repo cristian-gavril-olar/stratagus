@@ -398,6 +398,39 @@ static int CclKeyWithModifiersForTest(lua_State *l)
 
 extern void CleanGame();
 
+// UI.Z check (e)/(b) test hooks only.
+static int CclRecordsForTest(lua_State *l)
+{
+	int total = 0;
+	int orphans = 0;
+	IsoOverlay::RecordCounts(total, orphans);
+	lua_pushinteger(l, total);
+	lua_pushinteger(l, orphans);
+	return 2;
+}
+
+static int CclRemoveSpriteForTest(lua_State *l)
+{
+	CUnitType &type = UnitTypeByIdent(LuaToString(l, 1));
+	if (type.Sprite) {
+		IsoOverlay::Remove(type.Sprite.get());
+	}
+	lua_pushboolean(l, true);
+	return 1;
+}
+
+static int CclSaveForTest(lua_State *l)
+{
+	SaveGame(std::string(LuaToString(l, 1)));
+	return 0;
+}
+
+static int CclLoadForTest(lua_State *l)
+{
+	LoadGame(std::string(LuaToString(l, 1)));
+	return 0;
+}
+
 // UI.Z fix 3 test hook only: the end of a game (CleanGame writes the scale preference, then the game is cleaned up).
 static int CclEndGameForTest(lua_State *l)
 {
@@ -3269,6 +3302,10 @@ void ScriptRegister()
 	lua_register(Lua, "TreeInspectForTest", CclTreeInspectForTest);
 	lua_register(Lua, "ZoomForTest", CclZoomForTest);
 	lua_register(Lua, "EndGameForTest", CclEndGameForTest);
+	lua_register(Lua, "RecordsForTest", CclRecordsForTest);
+	lua_register(Lua, "RemoveSpriteForTest", CclRemoveSpriteForTest);
+	lua_register(Lua, "SaveForTest", CclSaveForTest);
+	lua_register(Lua, "LoadForTest", CclLoadForTest);
 	lua_register(Lua, "KeyWithModifiersForTest", CclKeyWithModifiersForTest);
 	lua_register(Lua, "TileAtPointerForTest", CclTileAtPointerForTest);
 	lua_register(Lua, "HoverForTest", CclHoverForTest);
