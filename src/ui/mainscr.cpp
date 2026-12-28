@@ -1180,6 +1180,29 @@ static void InfoPanel_draw_stats(const NoSelectionStatsLayout &layout)
 	}
 }
 
+/**
+**  UI.T: the tree last clicked: "Tree" and, while its tile is visible now, the wood left in it. Display only.
+*/
+static void InfoPanel_draw_tree(const NoSelectionStatsLayout &layout)
+{
+	if (!InspectedTree) {
+		return;
+	}
+	const CMapField &mf = *Map.Field(*InspectedTree);
+	if (!mf.IsTerrainResourceOnMap(WoodCost)) {
+		InspectedTree.reset();                 // the tree is gone
+		return;
+	}
+	CFont &font = GetGameFont();
+	CLabel label(font);
+	const int x = UI.InfoPanel.X + layout.Cycle.x;
+	const int y = UI.InfoPanel.Y + layout.Players.y + 4 * font.Height();   // below the player lines
+	label.Draw(x, y, _("Tree"));
+	if (mf.playerInfo.IsVisible(*ThisPlayer)) {
+		label.Draw(x, y + font.Height() + 2, std::string(_("Wood:")) + " " + std::to_string(mf.Value));
+	}
+}
+
 static void InfoPanel_draw_no_selection()
 {
 	DrawInfoPanelBackground(0);
@@ -1190,6 +1213,9 @@ static void InfoPanel_draw_no_selection()
 	} else {
 		if (UI.DefaultUnitPortrait.size() > 0) {
 			DrawTypePortrait(UnitTypeByIdent(UI.DefaultUnitPortrait));
+		}
+		if (NoSelectionLayout) {
+			InfoPanel_draw_tree(*NoSelectionLayout);   // UI.T: the tree clicked on, if any
 		}
 		if (Preference.ShowNoSelectionStats && NoSelectionLayout) {
 			InfoPanel_draw_stats(*NoSelectionLayout);

@@ -376,6 +376,18 @@ static int CclScaledIconStatsForTest(lua_State *l)
 }
 
 // R10 test hook only (read-only): the pointer position the game has, for checking that input arrives.
+// UI.T test hook only (read-only): the tree inspected: has, visible now, wood, x, y.
+static int CclTreeInspectForTest(lua_State *l)
+{
+	lua_pushboolean(l, InspectedTree.has_value());
+	const bool visible = InspectedTree && Map.Field(*InspectedTree)->playerInfo.IsVisible(*ThisPlayer);
+	lua_pushboolean(l, visible);
+	lua_pushinteger(l, InspectedTree ? Map.Field(*InspectedTree)->Value : 0);
+	lua_pushinteger(l, InspectedTree ? InspectedTree->x : -1);
+	lua_pushinteger(l, InspectedTree ? InspectedTree->y : -1);
+	return 5;
+}
+
 // UI.S test hook only: a key as the keyboard sends it (the plus or minus key), then the speed text on the status line.
 static int CclSpeedKeyForTest(lua_State *l)
 {
@@ -3202,6 +3214,7 @@ void ScriptRegister()
 	lua_register(Lua, "CursorForTest", CclCursorForTest);
 	lua_register(Lua, "GameCursorForTest", CclGameCursorForTest);
 	lua_register(Lua, "SpeedKeyForTest", CclSpeedKeyForTest);
+	lua_register(Lua, "TreeInspectForTest", CclTreeInspectForTest);
 	lua_register(Lua, "HoverForTest", CclHoverForTest);
 	lua_register(Lua, "ClickForTest", CclClickForTest);
 	lua_register(Lua, "ScaledIconStatsForTest", CclScaledIconStatsForTest);

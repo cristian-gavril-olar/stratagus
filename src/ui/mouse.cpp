@@ -2077,6 +2077,27 @@ void UIHandleButtonDown(unsigned button)
 **
 **  @param button  Button released.
 */
+std::optional<Vec2i> InspectedTree;   // UI.T: display only
+
+/**
+**  UI.T: a left click on ground with no unit under the pointer marks the tree there, if the tile has wood and is explored.
+**  Any other click clears the mark. Selection is not changed here.
+*/
+static void UpdateInspectedTree()
+{
+	if (CursorOn != ECursorOn::Map || UnitUnderCursor != nullptr || ThisPlayer == nullptr) {
+		InspectedTree.reset();
+		return;
+	}
+	const Vec2i tile = Map.MapPixelPosToTilePos(OrderMapPos(*UI.MouseViewport));
+	const CMapField &mf = *Map.Field(tile);
+	if (!mf.IsTerrainResourceOnMap(WoodCost) || !mf.playerInfo.IsExplored(*ThisPlayer)) {
+		InspectedTree.reset();
+		return;
+	}
+	InspectedTree = tile;
+}
+
 void UIHandleButtonUp(unsigned button)
 {
 	//
@@ -2100,6 +2121,7 @@ void UIHandleButtonUp(unsigned button)
 	}
 
 	if ((1 << button) == LeftButton) {
+		UpdateInspectedTree();
 		//
 		//  Menu (F10) button
 		//
