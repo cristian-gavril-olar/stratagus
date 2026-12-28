@@ -32,6 +32,7 @@
 
 //@{
 
+#include <optional>
 #include <string>
 #include "animation.h"
 
@@ -40,6 +41,9 @@ class CAnimation_Move : public CAnimation
 public:
 	void Action(CUnit &unit, int &move, int scale) const override;
 	void Init(std::string_view s, lua_State *l) override;
+
+	/// MOV: the plain move pixels ('3'), or nullopt for a variable value: a variable move is never lagged.
+	std::optional<int> PlainMove() const;
 
 private:
 	std::string moveStr;

@@ -52,7 +52,9 @@
 #include "interface.h"
 #include "draw_list.h"
 #include "iso_overlay.h"
+#include "iso_pose.h"
 #include "map.h"
+#include "pathfinder.h"
 #include "player.h"
 #include "script.h"
 #include "settings.h"
@@ -278,6 +280,8 @@ void DrawIsoTargetTile(const CViewport &vp)
 	DrawGroundLine(RGBOfTarget(Flash.color), GroundEllipse(centre, 22 * scale), std::max(2, static_cast<int>(3 * scale + 0.5f)));
 }
 
+PixelDiff IsoMoveVisualLag(const CUnit &unit);
+
 /**
 **  The selection marking of one unit on the ground: a building gets the diamond of its footprint, a little outside it;
 **  every other unit an ellipse twice as wide as high where it stands. Sizes come from the tile size, not the picture.
@@ -300,7 +304,7 @@ void DrawIsoGroundMark(const CViewport &vp, const CUnit &unit)
 	// the same state the unit is drawn from: what is seen now, or what is remembered
 	const bool live = ReplayRevealMap || unit.IsVisible(*ThisPlayer) || unit.Seen.Type == nullptr;
 	const CUnitType &type = live ? *unit.Type : *unit.Seen.Type;
-	const PixelPos topLeft = live ? unit.GetMapPixelPosTopLeft()
+	const PixelPos topLeft = live ? unit.GetMapPixelPosTopLeft() + IsoMoveVisualLag(unit)
 	                              : Map.TilePosToMapPixelPos_TopLeft(unit.Seen.tilePos) + PixelDiff(unit.Seen.IX, unit.Seen.IY);
 	const PixelSize size = type.GetPixelSize();
 	const float scale = Projection::DiamondHeight(Projection::CurrentWorldScale) / float(PixelTileSize.y);
@@ -1014,68 +1018,56 @@ static int IsoPoseFrame(const CUnit &unit, const CUnitType &type, int frame)
 		|| unit.Anim.CurrAnim == nullptr) {
 		return frame;
 	}
+	if (type.Animations == nullptr) {
+		return frame;
+	}
 	const IsoOverlay::Variant *variant = IsoOverlay::Find(type.Sprite.get());
-	if (variant == nullptr || variant->Poses.empty()) {
+	if (variant == nullptr) {
 		return frame;
 	}
-	const bool mirrored = frame < 0;
-	const int stored = mirrored ? -frame - 1 : frame;
-	const int step = stored / 5 * 5;
-	const auto &anims = *unit.Anim.CurrAnim;
-	const std::size_t cur = unit.Anim.Anim;
-	if (cur >= anims.size()) {
-		return frame;
-	}
-	// the frame step this picture belongs to: the last frame step at or before the current one
-	std::size_t start = cur;
-	while (start > 0 && dynamic_cast<const CAnimation_Frame *>(anims[start].get()) == nullptr) {
-		--start;
-	}
-	// the previous frame step before it, for a key such as "45-25" (none at the beginning: the plain key is used)
-	int previous = -1;
-	for (std::size_t i = start; i-- > 0;) {
-		if (const auto *earlier = dynamic_cast<const CAnimation_Frame *>(anims[i].get())) {
-			if (const auto plain = earlier->PlainFrame()) {
-				previous = *plain / 5 * 5;
-			}
-			break;
-		}
-	}
-	const std::string plain = std::to_string(step);
-	std::map<std::string, std::vector<int>>::const_iterator found = variant->Poses.end();
-	if (previous >= 0) {
-		found = variant->Poses.find(std::to_string(previous) + "-" + plain);
-	}
-	if (found == variant->Poses.end()) {
-		found = variant->Poses.find(plain);
-	}
-	if (found == variant->Poses.end() || found->second.empty()) {
-		return frame;
-	}
+	// MOV stage 1: the in-between lists belong to the walk only. Standing,
+	// attack recovery and every other animation keep their raw frames.
+	IsoPoseQuery query;
+	query.currAnim = unit.Anim.CurrAnim;
+	query.moveAnim = &type.Animations->Move;
+	query.anim = unit.Anim.Anim;
+	query.wait = static_cast<int>(unit.Anim.Wait);
+	query.drawnFrame = frame;
+	query.building = type.Building;
+	query.overlayActive = IsoOverlay::IsActive();
+	query.isoView = Projection::CurrentViewMode == Projection::ViewMode::Iso;
+	query.poses = &variant->Poses;
 	// walking takes the move cost of the field, as the animation was shown with it (action_move.cpp)
-	const int scale = unit.Anim.CurrAnim == &type.Animations->Move ? Map.Field(unit.Offset)->getMoveCost() : 8;
-	int elapsed = 0;
-	int total = 0;
-	for (std::size_t i = start + 1; i < anims.size() && dynamic_cast<const CAnimation_Frame *>(anims[i].get()) == nullptr; ++i) {
-		const auto *wait = dynamic_cast<const CAnimation_Wait *>(anims[i].get());
-		if (wait == nullptr) {
-			continue;
-		}
-		if (wait->IsRandom()) {
-			return frame;  // a random wait is not split: the plain picture stays
-		}
-		const int cycles = wait->Cycles(unit, scale);
-		if (i < cur) {
-			elapsed += cycles;
-		} else if (i == cur) {
-			elapsed += cycles - std::max(0, static_cast<int>(unit.Anim.Wait));
-		}
-		total += cycles;
+	const int scale = Map.Field(unit.Offset)->getMoveCost();
+	query.cyclesOf = [&unit, scale](const CAnimation_Wait &w) { return w.Cycles(unit, scale); };
+	const std::optional<int> picture = IsoPosePicture(query);
+	return picture ? *picture : frame;
+}
+
+/**
+**  MOV stage 2: the map-space offset a walking figure is drawn behind its
+**  real position, so one move is spread over its wait. Read only: no IX/IY,
+**  getter, seen state, timing or scheduler change. Zero unless the iso view
+**  shows a live, non-building unit mid-wait of its Move animation with plain
+**  operands and a known step direction.
+*/
+PixelDiff IsoMoveVisualLag(const CUnit &unit)
+{
+	if (Projection::CurrentViewMode != Projection::ViewMode::Iso || unit.Type->Building
+	    || unit.Anim.CurrAnim == nullptr || unit.Type->Animations == nullptr
+	    || unit.Anim.CurrAnim != &unit.Type->Animations->Move || unit.Anim.Wait <= 0
+	    || unit.pathFinderData == nullptr || unit.pathFinderData->output.Length <= 0) {
+		return PixelDiff(0, 0);
 	}
-	elapsed = std::clamp(elapsed, 0, total);
-	const int index = IsoOverlay::PoseIndex(elapsed, total, static_cast<int>(found->second.size()));
-	const int newStored = found->second[index] + stored % 5;
-	return mirrored ? -newStored - 1 : newStored;
+	const int scale = Map.Field(unit.Offset)->getMoveCost();
+	const auto lag = IsoMoveLag(*unit.Anim.CurrAnim, unit.Anim.Anim, static_cast<int>(unit.Anim.Wait),
+	                            [&unit, scale](const CAnimation_Wait &w) { return w.Cycles(unit, scale); });
+	if (!lag || *lag == 0) {
+		return PixelDiff(0, 0);
+	}
+	// the same step direction DoActionMove used (pathfinder.h)
+	const int direction = unit.pathFinderData->output.Path[unit.pathFinderData->output.Length - 1];
+	return PixelDiff(-Heading2X[direction] * *lag, -Heading2Y[direction] * *lag);
 }
 
 /**
@@ -1246,7 +1238,8 @@ void CUnit::Draw(const CViewport &vp) const
 	PixelPos screenPos;
 	const bool live = ReplayRevealMap || IsVisible || this->Seen.Type == nullptr;
 	if (live) {
-		screenPos = UnitScreenAnchor(vp, this->GetMapPixelPosTopLeft(), this->Type->GetPixelSize());
+		// MOV stage 2: the drawn figure spreads its move over the wait; the seen branch never lags.
+		screenPos = UnitScreenAnchor(vp, this->GetMapPixelPosTopLeft() + IsoMoveVisualLag(*this), this->Type->GetPixelSize());
 		type = this->Type;
 		frame = this->Frame;
 		state = (action == UnitAction::Built) | ((action == UnitAction::UpgradeTo) << 1);
@@ -1431,8 +1424,12 @@ Projection::Footprint IsoFootprint(const CUnit &unit)
 	const int ix = live ? unit.IX : unit.Seen.IX;
 	const int iy = live ? unit.IY : unit.Seen.IY;
 	const CUnitType *type = live ? unit.Type : unit.Seen.Type;
-	const int x0 = tile.x * PixelTileSize.x + ix;
-	const int y0 = tile.y * PixelTileSize.y + iy;
+	PixelDiff lag(0, 0);
+	if (live) {
+		lag = IsoMoveVisualLag(unit); // the footprint orders the figure where it is drawn
+	}
+	const int x0 = tile.x * PixelTileSize.x + ix + lag.x;
+	const int y0 = tile.y * PixelTileSize.y + iy + lag.y;
 	return Projection::Footprint{x0, y0, x0 + type->TileWidth * PixelTileSize.x, y0 + type->TileHeight * PixelTileSize.y};
 }
 

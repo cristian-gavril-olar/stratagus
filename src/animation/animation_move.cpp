@@ -53,4 +53,12 @@ void CAnimation_Move::Init(std::string_view s, lua_State *) /* override */
 	this->moveStr = s;
 }
 
+std::optional<int> CAnimation_Move::PlainMove() const
+{
+	if (moveStr.empty() || moveStr.find_first_not_of("0123456789") != std::string::npos) {
+		return std::nullopt;
+	}
+	return to_number(this->moveStr);
+}
+
 //@}
