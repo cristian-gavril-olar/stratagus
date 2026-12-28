@@ -398,6 +398,16 @@ static int CclKeyWithModifiersForTest(lua_State *l)
 
 extern void CleanGame();
 
+// UI.Z fix 2 test hook only: the cursor state (0 point, 1 select a position, 2 rectangle, 3 pie menu) and the state read.
+static int CclCursorStateForTest(lua_State *l)
+{
+	if (lua_gettop(l) >= 1) {
+		CursorState = static_cast<CursorStates>(static_cast<int>(LuaToNumber(l, 1)));
+	}
+	lua_pushinteger(l, static_cast<int>(CursorState));
+	return 1;
+}
+
 // UI.Z check (e)/(b) test hooks only.
 static int CclRecordsForTest(lua_State *l)
 {
@@ -3303,6 +3313,7 @@ void ScriptRegister()
 	lua_register(Lua, "ZoomForTest", CclZoomForTest);
 	lua_register(Lua, "EndGameForTest", CclEndGameForTest);
 	lua_register(Lua, "RecordsForTest", CclRecordsForTest);
+	lua_register(Lua, "CursorStateForTest", CclCursorStateForTest);
 	lua_register(Lua, "RemoveSpriteForTest", CclRemoveSpriteForTest);
 	lua_register(Lua, "SaveForTest", CclSaveForTest);
 	lua_register(Lua, "LoadForTest", CclLoadForTest);
