@@ -107,6 +107,43 @@ int Scaled(int value1x)
 }
 }
 
+/// ENG.S: the width and height of a PNG from its header (false if the file is not a PNG or cannot be read).
+static bool PngSize(const fs::path &file, int &w, int &h)
+{
+	FILE *f = std::fopen(file.string().c_str(), "rb");
+	if (f == nullptr) {
+		return false;
+	}
+	unsigned char head[24] = {};
+	const size_t n = std::fread(head, 1, sizeof(head), f);
+	std::fclose(f);
+	if (n < sizeof(head) || head[0] != 0x89 || head[1] != 'P' || head[2] != 'N' || head[3] != 'G') {
+		return false;
+	}
+	w = (head[16] << 24) | (head[17] << 16) | (head[18] << 8) | head[19];
+	h = (head[20] << 24) | (head[21] << 16) | (head[22] << 8) | head[23];
+	return true;
+}
+
+/// ENG.S: true if the picture divides into whole frames of the declared size. Otherwise one line per file, and false:
+/// the original picture is used (a wrong declaration must not end the game).
+static bool SizeFits(const fs::path &file, const PixelSize &frame)
+{
+	int w = 0;
+	int h = 0;
+	if (!PngSize(file, w, h) || frame.x <= 0 || frame.y <= 0) {
+		return true;                                  // not a PNG we can read here: the loader decides
+	}
+	const bool fits = w >= frame.x && h >= frame.y && w % frame.x == 0 && h % frame.y == 0;
+	if (!fits) {
+		static std::set<std::string> reported;
+		if (reported.insert(file.generic_string()).second) {
+			printf("iso-size: %s is %dx%d, declared %dx%d\n", file.generic_string().c_str(), w, h, frame.x, frame.y);
+		}
+	}
+	return fits;
+}
+
 void DefineTerrain(const std::string &kind, int variants, const PixelSize &size1x, const PixelPos &offset1x)
 {
 	TerrainDeclarations[kind] = TerrainDeclaration{variants, size1x, offset1x};
@@ -130,6 +167,10 @@ const Terrain *FindTerrain(const std::string &kind, const Vec2i &tile, int varia
 		if (fs::exists(file)) {
 			terrain.Size = PixelSize(Scaled(declared->second.Size.x), Scaled(declared->second.Size.y));
 			terrain.Offset = PixelPos(Scaled(declared->second.Offset.x), Scaled(declared->second.Offset.y));
+			if (!SizeFits(file, terrain.Size)) {      // ENG.S: a terrain picture of the wrong size is not drawn
+				found = CurrentTerrains().emplace(name, terrain).first;
+				return nullptr;
+			}
 			auto graphic = CPlayerColorGraphic::New(file.generic_string(), terrain.Size.x, terrain.Size.y);
 			graphic->Load();
 			terrain.Sprite = graphic.get();
@@ -228,6 +269,9 @@ static void LoadCurrent(const CGraphic *classic, const std::string &classicPath,
 	}
 	variant.Size = PixelSize(Scaled(declared.Size.x), Scaled(declared.Size.y));
 	variant.Offset = PixelPos(Scaled(declared.Offset.x), Scaled(declared.Offset.y));
+	if (!SizeFits(file, variant.Size)) {
+		return;                                       // ENG.S: the original picture stays
+	}
 	auto load = [&](const fs::path &name) {
 		auto graphic = CPlayerColorGraphic::New(name.generic_string(), variant.Size.x, variant.Size.y);
 		graphic->Load();
@@ -242,7 +286,7 @@ static void LoadCurrent(const CGraphic *classic, const std::string &classicPath,
 		made.Sprite = load(picture);
 		if (teamColour && made.Sprite->getSurface()->format->BytesPerPixel != 1) {
 			const fs::path mask = picture.parent_path() / (picture.stem().generic_string() + "_team.png");
-			if (fs::exists(mask)) {
+			if (fs::exists(mask) && SizeFits(mask, variant.Size)) {
 				made.Mask = load(mask);
 			} else {
 				printf("iso-team-mask-missing: %s\n", picture.generic_string().c_str());
@@ -255,8 +299,8 @@ static void LoadCurrent(const CGraphic *classic, const std::string &classicPath,
 	// optional sheets of a building, keyed by their own picture so that they are drawn like any other replacement
 	auto extra = [&](const char *suffix) -> std::shared_ptr<CPlayerColorGraphic> {
 		const fs::path sheet = file.parent_path() / (file.stem().generic_string() + suffix + file.extension().generic_string());
-		if (!fs::exists(sheet)) {
-			return nullptr;
+		if (!fs::exists(sheet) || !SizeFits(sheet, variant.Size)) {
+			return nullptr;                           // ENG.S: an extra with the wrong size is left out
 		}
 		const Variant made = withMask(sheet, base);
 		CurrentVariants()[made.Sprite.get()] = made;
