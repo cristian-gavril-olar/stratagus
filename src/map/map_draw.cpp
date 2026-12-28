@@ -716,7 +716,9 @@ void CViewport::DrawStandingOverUnexplored() const
 		return;
 	}
 	static std::vector<uint8_t> unexplored;
+	static std::vector<uint8_t> fogged;   // R9.2: explored, not visible now (the fog)
 	unexplored.assign(static_cast<size_t>(viewW) * viewH, 0);
+	fogged.assign(static_cast<size_t>(viewW) * viewH, 0);
 	const int H = Projection::DiamondHeight(Projection::CurrentWorldScale);
 	const PixelPos origin = Map.TilePosToMapPixelPos_TopLeft(this->MapPos) + this->Offset;
 	int minX = 1 << 30, minY = 1 << 30, maxX = -(1 << 30), maxY = -(1 << 30);
@@ -728,16 +730,17 @@ void CViewport::DrawStandingOverUnexplored() const
 	}
 	for (int ty = std::max(minY - 3, 0); ty <= std::min(maxY + 3, Map.Info.MapHeight - 1); ++ty) {
 		for (int tx = std::max(minX - 3, 0); tx <= std::min(maxX + 3, Map.Info.MapWidth - 1); ++tx) {
-			if (FogOfWar->GetVisibilityForTile(Vec2i(tx, ty))
-			    & (CFogOfWar::VisionType::cExplored | CFogOfWar::VisionType::cVisible)) {
+			const int vis = FogOfWar->GetVisibilityForTile(Vec2i(tx, ty));
+			if (vis & CFogOfWar::VisionType::cVisible) {
 				continue;
 			}
+			std::vector<uint8_t> &target = (vis & CFogOfWar::VisionType::cExplored) ? fogged : unexplored;
 			const PixelPos first = Map.TilePosToMapPixelPos_TopLeft(Vec2i(tx, ty));
 			const Projection::TileRows rows(H, first.x - origin.x, first.y - origin.y);
 			for (int y = std::max(rows.Top(), 0); y < std::min(rows.Bottom(), viewH); ++y) {
 				const int from = std::max(rows.First(y), 0), to = std::min(rows.End(y), viewW);
 				if (to > from) {
-					memset(&unexplored[static_cast<size_t>(y) * viewW + from], 1, to - from);
+					memset(&target[static_cast<size_t>(y) * viewW + from], 1, to - from);
 				}
 			}
 		}
@@ -754,15 +757,31 @@ void CViewport::DrawStandingOverUnexplored() const
 			continue;
 		}
 		const int w = right - left;
-		const auto marks = [&](int y) { return &unexplored[static_cast<size_t>(y - view.y) * viewW + left - view.x]; };
-		bool any = false;
-		for (int y = top; y < bottom && !any; ++y) {
-			any = memchr(marks(y), 1, w) != nullptr;
-		}
 		bool dim = false;
-		if (!any || !MayStandOverUnexplored(item, dim)) {
+		if (!MayStandOverUnexplored(item, dim)) {
 			continue;
 		}
+		// R9.2: the mask of this item's box: never-explored pixels, and for a standing thing that is not dim (it has a
+		// tile visible now), the fogged pixels too, so that its whole picture stays bright over the fog. Nothing else.
+		// cheap test first (memchr on the two masks), the per-pixel mask only when something is inside the box
+		bool any = false;
+		for (int y = top; y < bottom && !any; ++y) {
+			const size_t at = static_cast<size_t>(y - view.y) * viewW + left - view.x;
+			any = memchr(&unexplored[at], 1, w) != nullptr || (!dim && memchr(&fogged[at], 1, w) != nullptr);
+		}
+		if (!any) {
+			continue;
+		}
+		static std::vector<uint8_t> itemMark;
+		itemMark.assign(static_cast<size_t>(w) * (bottom - top), 0);
+		for (int y = top; y < bottom; ++y) {
+			uint8_t *row = &itemMark[static_cast<size_t>(y - top) * w];
+			const size_t at = static_cast<size_t>(y - view.y) * viewW + left - view.x;
+			for (int x = 0; x < w; ++x) {
+				row[x] = unexplored[at + x] || (!dim && fogged[at + x]);
+			}
+		}
+		const auto marks = [&](int y) { return &itemMark[static_cast<size_t>(y - top) * w]; };
 		// one redraw of the picture, then the pixels of explored ground are put back as they were
 		const auto screenRow = [&](int y) {
 			return reinterpret_cast<Uint32 *>(static_cast<Uint8 *>(TheScreen->pixels) + y * TheScreen->pitch) + left;
