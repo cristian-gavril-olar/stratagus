@@ -1183,24 +1183,49 @@ static void InfoPanel_draw_stats(const NoSelectionStatsLayout &layout)
 /**
 **  UI.T: the tree last clicked: "Tree" and, while its tile is visible now, the wood left in it. Display only.
 */
+static void InfoPanel_draw_tree_at(int x, int y)
+{
+	if (!InspectedTree || !Map.Info.IsPointOnMap(*InspectedTree)) {
+		InspectedTree.reset();
+		return;
+	}
+	const CMapField &mf = *Map.Field(*InspectedTree);
+	const bool visible = mf.playerInfo.IsVisible(*ThisPlayer);
+	if (visible && !mf.IsTerrainResourceOnMap(WoodCost)) {
+		InspectedTree.reset();                 // seen gone: the tree is felled
+		return;
+	}
+	CFont &font = GetGameFont();
+	CLabel label(font);
+	label.Draw(x, y, _("Tree"));
+	if (visible) {
+		label.Draw(x, y + font.Height() + 2, std::string(_("Wood:")) + " " + std::to_string(mf.Value));
+	}
+}
+
+/**
+**  UI.T: the tree lines in the nothing-selected panel, below the player lines.
+*/
 static void InfoPanel_draw_tree(const NoSelectionStatsLayout &layout)
 {
 	if (!InspectedTree) {
 		return;
 	}
-	const CMapField &mf = *Map.Field(*InspectedTree);
-	if (!mf.IsTerrainResourceOnMap(WoodCost)) {
-		InspectedTree.reset();                 // the tree is gone
+	InfoPanel_draw_tree_at(UI.InfoPanel.X + layout.Cycle.x, UI.InfoPanel.Y + layout.Players.y + 4 * GetGameFont().Height());
+}
+
+/**
+**  UI.T: with a unit selected, the tree lines at the bottom right of the info panel, not over its other text.
+*/
+static void InfoPanel_draw_tree_bottom()
+{
+	if (!InspectedTree || !NoSelectionLayout) {
 		return;
 	}
 	CFont &font = GetGameFont();
-	CLabel label(font);
-	const int x = UI.InfoPanel.X + layout.Cycle.x;
-	const int y = UI.InfoPanel.Y + layout.Players.y + 4 * font.Height();   // below the player lines
-	label.Draw(x, y, _("Tree"));
-	if (mf.playerInfo.IsVisible(*ThisPlayer)) {
-		label.Draw(x, y + font.Height() + 2, std::string(_("Wood:")) + " " + std::to_string(mf.Value));
-	}
+	const int right = UI.InfoPanel.X + NoSelectionLayout->Right;
+	const int x = right - font.Width(std::string(_("Wood:")) + " 1000");
+	InfoPanel_draw_tree_at(x, UI.InfoPanel.Y + NoSelectionLayout->Players.y + 4 * font.Height());
 }
 
 static void InfoPanel_draw_no_selection()

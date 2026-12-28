@@ -2083,6 +2083,20 @@ std::optional<Vec2i> InspectedTree;   // UI.T: display only
 **  UI.T: a left click on ground with no unit under the pointer marks the tree there, if the tile has wood and is explored.
 **  Any other click clears the mark. Selection is not changed here.
 */
+/**
+**  UI.T: true if the seen graphic of a field (what the player last saw there) is a tree tile with wood. Fog: the real
+**  field is not read, so a felled tree stays as the player last saw it.
+*/
+bool SeenTileIsWood(unsigned short seenTile)
+{
+	for (const CTile &tile : Map.Tileset.tiles) {
+		if (tile.tile == seenTile) {
+			return (tile.flag & MapFieldForest) && !(tile.flag & (MapFieldCost4 | MapFieldCost5 | MapFieldCost6));
+		}
+	}
+	return false;
+}
+
 static void UpdateInspectedTree()
 {
 	if (CursorOn != ECursorOn::Map || UnitUnderCursor != nullptr || ThisPlayer == nullptr) {
@@ -2090,8 +2104,18 @@ static void UpdateInspectedTree()
 		return;
 	}
 	const Vec2i tile = Map.MapPixelPosToTilePos(OrderMapPos(*UI.MouseViewport));
+	if (!Map.Info.IsPointOnMap(tile)) {
+		InspectedTree.reset();
+		return;
+	}
 	const CMapField &mf = *Map.Field(tile);
-	if (!mf.IsTerrainResourceOnMap(WoodCost) || !mf.playerInfo.IsExplored(*ThisPlayer)) {
+	if (!mf.playerInfo.IsExplored(*ThisPlayer)) {
+		InspectedTree.reset();
+		return;
+	}
+	const bool wood = mf.playerInfo.IsVisible(*ThisPlayer) ? mf.IsTerrainResourceOnMap(WoodCost)
+	                                                       : SeenTileIsWood(mf.playerInfo.SeenTile);
+	if (!wood) {
 		InspectedTree.reset();
 		return;
 	}

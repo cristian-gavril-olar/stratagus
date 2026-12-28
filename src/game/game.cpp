@@ -1080,6 +1080,7 @@ static void CleanGame_Lua()
 */
 void CleanGame()
 {
+	InspectedTree.reset();   // UI.T: a tree of the last game is not shown in the next
 	EndReplayLog();
 	CleanMessages();
 
