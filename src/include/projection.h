@@ -306,4 +306,7 @@ inline constexpr float BurningFireLiftK = 0.9F;
 /// at footCentre.x and its bottom edge is at footCentre.y - LIFT, so big and small fire stand at the same place.
 ScreenPixel BurningFireTopLeft(ScreenPixel footCentre, int tileWidth, WorldScale scale, int spriteW, int spriteH);
 
+/// ENG.R: the same as BurningFireTopLeft with the foot given directly (the roof line of the building picture).
+ScreenPixel BurningFireTopLeftAtFoot(int footX, int footY, int spriteW, int spriteH);
+
 }

@@ -525,6 +525,25 @@ void MissileType::DrawMissileType(int frame, const PixelPos &pos, CGraphic *pict
 	}
 }
 
+/// ENG.R: the top left corner of a burning fire. With the building's picture loaded and its roof line known, the foot
+/// stands on the roof line of the undamaged picture: its top left corner (drawn as DrawUnitType draws it, offset
+/// included) plus the roof line. Otherwise, the LIFT rule from the footprint centre.
+static Projection::ScreenPixel BurningFireFoot(const CUnit &building, const CViewport &vp, PixelPos footCentre,
+                                               int tileWidth, PixelSize fireSize)
+{
+	const IsoOverlay::Variant *picture = IsoOverlay::Find(building.Type->Sprite.get());
+	if (picture == nullptr || picture->RoofLine < 0) {
+		return Projection::BurningFireTopLeft(Projection::ScreenPixel{footCentre.x, footCentre.y}, tileWidth,
+		                                      Projection::CurrentWorldScale, fireSize.x, fireSize.y);
+	}
+	const Projection::Footprint foot = IsoFootprint(building);
+	const PixelSize footprint(foot.x1 - foot.x0, foot.y1 - foot.y0);
+	const PixelPos anchor = UnitScreenAnchor(vp, PixelPos(foot.x0, foot.y0), footprint);
+	// as DrawUnitType: the picture is centred on the footprint, then moved by its overlay offset
+	const int topY = anchor.y - (picture->Size.y - footprint.y) / 2 + picture->Offset.y;
+	return Projection::BurningFireTopLeftAtFoot(footCentre.x, topY + picture->RoofLine, fireSize.x, fireSize.y);
+}
+
 /// ENG.F: the building whose burning fire this missile is, or nullptr. Only a fire of one of the burning-building frames
 /// whose source is a building that is not destroyed. Anything else keeps the old drawing.
 static const CUnit *BurningFireBuilding(const Missile &missile)
@@ -586,8 +605,7 @@ void Missile::DrawMissile(const CViewport &vp) const
 					const Projection::Footprint foot = IsoFootprint(*building);
 					const PixelPos mid = vp.MapToScreenPixelPos(PixelPos((foot.x0 + foot.x1) / 2, (foot.y0 + foot.y1) / 2));
 					const int tileWidth = (foot.x1 - foot.x0) / PixelTileSize.x;
-					const Projection::ScreenPixel topLeft = Projection::BurningFireTopLeft(
-						Projection::ScreenPixel{mid.x, mid.y}, tileWidth, Projection::CurrentWorldScale, size.x, size.y);
+					const Projection::ScreenPixel topLeft = BurningFireFoot(*building, vp, mid, tileWidth, size);
 					this->Type->DrawMissileType(frame, PixelPos(topLeft.x + offset.x, topLeft.y + offset.y), sprite);
 				} else {
 					const PixelPos centre = vp.MapToScreenPixelPos(this->position + this->Type->size / 2);

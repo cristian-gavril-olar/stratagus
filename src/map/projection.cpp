@@ -199,4 +199,9 @@ ScreenPixel BurningFireTopLeft(ScreenPixel footCentre, int tileWidth, WorldScale
 	return ScreenPixel{footCentre.x - spriteW / 2, footY - spriteH};
 }
 
+ScreenPixel BurningFireTopLeftAtFoot(int footX, int footY, int spriteW, int spriteH)
+{
+	return ScreenPixel{footX - spriteW / 2, footY - spriteH};
+}
+
 }

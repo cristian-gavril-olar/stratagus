@@ -27,12 +27,18 @@
 #include "video.h"
 
 #include <algorithm>
+#include <cmath>
 #include <array>
 #include <cstdio>
 #include <map>
 #include <set>
 #include <unordered_map>
 #include <vector>
+
+namespace IsoOverlay
+{
+static int RoofLineOfFrame(const Variant &made);
+}
 
 namespace IsoOverlay
 {
@@ -296,6 +302,7 @@ static void LoadCurrent(const CGraphic *classic, const std::string &classicPath,
 	};
 	const Variant base = variant;
 	variant = withMask(file, base);
+	variant.RoofLine = RoofLineOfFrame(variant);
 	// optional sheets of a building, keyed by their own picture so that they are drawn like any other replacement
 	auto extra = [&](const char *suffix) -> std::shared_ptr<CPlayerColorGraphic> {
 		const fs::path sheet = file.parent_path() / (file.stem().generic_string() + suffix + file.extension().generic_string());
@@ -310,6 +317,44 @@ static void LoadCurrent(const CGraphic *classic, const std::string &classicPath,
 	variant.Damaged1 = extra("_damaged1");
 	variant.Damaged2 = extra("_damaged2");
 	CurrentVariants()[classic] = variant;
+}
+
+int RoofLineOfRows(const std::vector<int> &maxAlphaPerRow)
+{
+	int top = -1;
+	int bottom = -1;
+	for (int y = 0; y < static_cast<int>(maxAlphaPerRow.size()); ++y) {
+		if (maxAlphaPerRow[y] > 200) {
+			if (top < 0) {
+				top = y;
+			}
+			bottom = y;
+		}
+	}
+	if (top < 0) {
+		return -1;
+	}
+	return top + static_cast<int>(std::lround(0.36 * (bottom - top)));
+}
+
+/// ENG.R: the roof line of a picture, scanned once on load: frame 0 is the top left Size of the sheet. Only 32-bit
+/// pictures have an alpha to read; others keep -1 (the flames then use the LIFT rule).
+static int RoofLineOfFrame(const Variant &made)
+{
+	const SDL_Surface *surface = made.Sprite->getSurface();
+	if (surface == nullptr || surface->format->BytesPerPixel != 4 || made.Size.x <= 0 || made.Size.y <= 0) {
+		return -1;
+	}
+	const SDL_PixelFormat *format = surface->format;
+	std::vector<int> maxAlpha(made.Size.y, 0);
+	for (int y = 0; y < made.Size.y; ++y) {
+		const auto *row = static_cast<const Uint32 *>(static_cast<const void *>(static_cast<const Uint8 *>(surface->pixels) + y * surface->pitch));
+		for (int x = 0; x < made.Size.x; ++x) {
+			const int alpha = static_cast<int>((row[x] & format->Amask) >> format->Ashift);
+			maxAlpha[y] = std::max(maxAlpha[y], alpha);
+		}
+	}
+	return RoofLineOfRows(maxAlpha);
 }
 
 void Load(const CGraphic *classic, const std::string &classicPath, const PixelSize &classicSize,

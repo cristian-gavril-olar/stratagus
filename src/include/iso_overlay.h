@@ -45,6 +45,9 @@ struct Variant {
 	std::shared_ptr<CPlayerColorGraphic> Damaged2;
 	/// A-4.G: for a game frame step (25, 30, ...), the sheet steps that play during its wait, in order; empty if none.
 	std::map<std::string, std::vector<int>> Poses;
+	/// ENG.R: the roof line of a building picture, in pixels at the current scale from the top of frame 0 (the
+	/// undamaged picture; see RoofLineOfRows), or -1 when unknown (the original picture, or no opaque pixel).
+	int RoofLine = -1;
 };
 
 /// R8: a picture of a terrain kind ("forest", "rock"), standing on a tile.
@@ -81,6 +84,10 @@ void RecordCounts(int &total, int &orphans);
 void DefinePoses(const std::string &classicPath, const std::map<std::string, std::vector<int>> &poses);
 /// A-4.G: the index of the picture for elapsed of total cycles, 0 to count-1. Total 0 or less gives 0.
 int PoseIndex(int elapsed, int total, int count);
+/// ENG.R: the roof line from the largest alpha of each row of a frame (top to bottom): top + 0.36 * (bottom - top),
+/// where top and bottom are the first and last rows with an alpha over 200. -1 if no row has one.
+int RoofLineOfRows(const std::vector<int> &maxAlphaPerRow);
+
 /// Forget a replacement that turned out not to fit.
 void Remove(const CGraphic *classic);
 /// The replacement for a loaded Classic sprite, or nullptr.
