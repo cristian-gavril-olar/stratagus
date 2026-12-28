@@ -128,10 +128,19 @@ struct AllocatedUnit
 		player.Index = playerIndex;
 		unit = UnitManager->AllocUnit();
 		unit->Player = &player;
-		unit->Type = &type;
 		type.BoolFlag.resize(UnitTypeVar.GetNumberBoolFlag()); // SOLID_INDEX
 		type.TileWidth = 1;
 		type.TileHeight = 1;
+		// Real per-unit variables (sight, radar, ...), zeroed: a zero sight
+		// range keeps the engine's sight marking on this small test map.
+		type.DefaultStat.Variables.resize(UnitTypeVar.GetNumberVariable());
+		type.MapDefaultStat = type.DefaultStat;
+		for (int p = 0; p < PlayerMax; ++p) {
+			type.Stats[p] = type.DefaultStat;
+		}
+		unit->Init(type);
+		unit->Stats = &type.Stats[0]; // per-player variables
+		unit->Removed = 0; // standing on the map
 		unit->Orders.push_back(COrder::NewActionStill());
 	}
 	~AllocatedUnit() { UnitManager->ReleaseUnit(*unit); }

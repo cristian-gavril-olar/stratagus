@@ -1305,6 +1305,10 @@ void COrder_Resource::Execute(CUnit &unit)
 	}
 	StopWaiting(unit);
 
+	// A worker on a tile another unit also uses steps aside before it
+	// chops or repairs; its gather order and waiting orders are untouched.
+	UnitEscapeSharedTile(unit);
+
 	// Let's start mining.
 	if (this->State == SUB_START_RESOURCE) {
 		if (ActionResourceInit(unit) == false) {

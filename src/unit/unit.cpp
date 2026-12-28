@@ -1097,13 +1097,23 @@ bool UnitEscapeSharedTile(CUnit &unit)
 	if (GameSettings.GetUserGameSetting(Settings::UserGameSettingFriendlyPassThrough) == false) {
 		return false;
 	}
-	if (unit.Removed || unit.Type->Building || unit.Type->MoveType != EMovement::Land) {
+	// The escaping unit itself must be a living land unit of one tile.
+	if (unit.Removed || unit.IsAlive() == false
+		|| unit.Type->Building
+		|| unit.Type->MoveType != EMovement::Land
+		|| unit.Type->TileWidth != 1 || unit.Type->TileHeight != 1) {
+		return false;
+	}
+	// Hold position stays hold position.
+	const COrder *order = unit.CurrentOrder();
+	if (order != nullptr && order->Action == UnitAction::StandGround) {
 		return false;
 	}
 	// Who shares the tile with the unit? Only living land units of one
 	// tile count: a flyer above, a corpse, a building do not force a move.
+	// A holding unit counts as sharing but is never the one to move.
 	bool shared = false;
-	int highest = UnitNumber(unit);
+	int highestCandidate = UnitNumber(unit);
 	for (const CUnit *const other : Map.Field(unit.tilePos)->UnitCache) {
 		if (other == &unit) {
 			continue;
@@ -1115,22 +1125,23 @@ bool UnitEscapeSharedTile(CUnit &unit)
 			continue;
 		}
 		shared = true;
-		highest = std::max(highest, UnitNumber(*other));
+		const COrder *otherOrder = other->CurrentOrder();
+		const bool otherHolds = otherOrder != nullptr
+			&& otherOrder->Action == UnitAction::StandGround;
+		if (otherHolds == false) {
+			highestCandidate = std::max(highestCandidate, UnitNumber(*other));
+		}
 	}
 	if (shared == false) {
 		return false;
 	}
-	// The unit with the higher number goes; the others wait.
-	if (UnitNumber(unit) != highest) {
+	// Among the units that may move, the one with the higher number goes;
+	// the others wait.
+	if (UnitNumber(unit) != highestCandidate) {
 		return false;
 	}
-	// Hold position stays hold position.
-	const COrder *order = unit.CurrentOrder();
-	if (order != nullptr && order->Action == UnitAction::StandGround) {
-		return false;
-	}
-	// Nearest free tile first, ties in fixed reading order. The escape
-	// move is queued after the waiting orders, none of them are dropped.
+	// Nearest free tile first, ties in fixed reading order. The unit steps
+	// out at once; its current order and every waiting order are untouched.
 	for (int radius = 1; radius <= 8; ++radius) {
 		for (int dy = -radius; dy <= radius; ++dy) {
 			for (int dx = -radius; dx <= radius; ++dx) {
@@ -1147,7 +1158,7 @@ bool UnitEscapeSharedTile(CUnit &unit)
 				if (UnitCanBeAt(unit, pos) == false) {
 					continue;
 				}
-				CommandMove(unit, pos, EFlushMode::Off);
+				unit.MoveToXY(pos);
 				return true;
 			}
 		}

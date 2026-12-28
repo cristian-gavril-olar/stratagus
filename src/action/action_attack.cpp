@@ -846,6 +846,10 @@ void COrder_Attack::Execute(CUnit &unit) /* override */
 	}
 	StopWaiting(unit);
 
+	// A unit standing on a tile another unit also uses steps aside before
+	// it strikes or shoots; its attack and waiting orders are untouched.
+	UnitEscapeSharedTile(unit);
+
 	if (this->State != ATTACK_TARGET && unit.CanStoreOrder(this) && AutoCast(unit)) {
 		this->Finished = true;
 		return;
