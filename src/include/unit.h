@@ -109,6 +109,10 @@ using COrderPtr = COrder *;
 /// Called whenever the selected unit was updated
 extern void SelectedUnitChanged();
 
+/// Returns true, if the mover may walk over the tile of the obstacle
+/// (living land unit, mutually allied; see the friendly pass-through option).
+extern bool CanUnitPassThrough(const CUnit &mover, const CUnit &obstacle);
+
 /// Returns the map distance between to unittype as locations
 extern int MapDistanceBetweenTypes(const CUnitType &src, const Vec2i &pos1,
 								   const CUnitType &dst, const Vec2i &pos2);

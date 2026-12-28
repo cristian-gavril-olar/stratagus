@@ -1082,13 +1082,52 @@ static void UnitInXY(CUnit &unit, const Vec2i &pos)
 **  @param pos  map tile position.
 **
 */
+/**
+**  Can the mover walk over the tile of the obstacle (friendly pass-through).
+**
+**  True only for living land units the mover is allied with both ways.
+**  Enemy, neutral, naval and flying units never pass; buildings are not
+**  units here (they use their own blocking).
+**
+**  @param mover     the moving unit.
+**  @param obstacle  a unit standing or moving on the map.
+**
+**  @return          True if mover may pass the obstacle's tile.
+*/
+bool CanUnitPassThrough(const CUnit &mover, const CUnit &obstacle)
+{
+	if (&mover == &obstacle) {
+		return false;
+	}
+	if (GameSettings.GetUserGameSetting(Settings::UserGameSettingFriendlyPassThrough) == false) {
+		return false;
+	}
+	if (obstacle.Removed) {
+		return false;
+	}
+	if (obstacle.Type->Building) {
+		return false;
+	}
+	if (mover.Type->MoveType != EMovement::Land
+		|| obstacle.Type->MoveType != EMovement::Land) {
+		return false;
+	}
+	if (mover.Player != obstacle.Player) {
+		if (mover.Player->IsAllied(*obstacle.Player) == false
+			|| obstacle.Player->IsAllied(*mover.Player) == false) {
+			return false;
+		}
+	}
+	return true;
+}
+
 void CUnit::MoveToXY(const Vec2i &pos)
 {
 	MapUnmarkUnitSight(*this);
 	Map.Remove(*this);
 	UnmarkUnitFieldFlags(*this);
 
-	Assert(UnitCanBeAt(*this, pos));
+	Assert(UnitCanBeAt(*this, pos) || UnitPassableAt(*this, pos));
 	// Move the unit.
 	UnitInXY(*this, pos);
 

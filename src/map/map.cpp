@@ -282,6 +282,38 @@ bool UnitCanBeAt(const CUnit &unit, const Vec2i &pos)
 	return UnitTypeCanBeAt(*unit.Type, pos);
 }
 
+
+/**
+**  Can a unit step onto this tile, counting friendly units as passable.
+**
+**  The tile is enterable if it is enterable in the usual sense, or if the
+**  only things blocking it are living land units that the friendly
+**  pass-through option may walk over (see CanUnitPassThrough).
+**
+**  @param unit  unit to be checked.
+**  @param pos   map tile position.
+**
+**  @return      True if could be entered, false otherwise.
+*/
+bool UnitPassableAt(const CUnit &unit, const Vec2i &pos)
+{
+	if (Map.Info.IsPointOnMap(pos) == false) {
+		return false;
+	}
+	bool allPass = true;
+	bool any = false;
+	for (const CUnit *const other : Map.Field(pos)->UnitCache) {
+		if (other == &unit) {
+			continue;
+		}
+		any = true;
+		if (!CanUnitPassThrough(unit, *other)) {
+			return false;
+		}
+	}
+	return any ? allPass : UnitTypeCanBeAt(*unit.Type, pos);
+}
+
 /**
 **  Fixes initially the wood and seen tiles.
 */

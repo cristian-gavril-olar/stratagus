@@ -372,6 +372,9 @@ extern bool CheckedCanMoveToMask(const Vec2i &pos, int mask);
 extern bool UnitTypeCanBeAt(const CUnitType &type, const Vec2i &pos);
 /// Returns true, if the unit can enter the field
 extern bool UnitCanBeAt(const CUnit &unit, const Vec2i &pos);
+/// Returns true, if the unit may enter the field, including when the only
+/// blocking units are friendly ones it is allowed to pass through.
+extern bool UnitPassableAt(const CUnit &unit, const Vec2i &pos);
 
 /// Preprocess map, for internal use.
 extern void PreprocessMap();

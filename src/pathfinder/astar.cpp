@@ -567,6 +567,9 @@ static int CostMoveToCallBack_Default(unsigned int index, const CUnit &unit)
 				if (goal->Moving)  {
 					// moving unit are crossable
 					cost += AStarMovingUnitCrossingCost;
+				} else if (CanUnitPassThrough(unit, *goal)) {
+					// a friendly unit that may be passed costs a little
+					cost += AStarMovingUnitCrossingCost;
 				} else {
 					// for non moving unit Always Fail unless goal is unit, or unit can attack the target
 					if (&unit != goal) {
