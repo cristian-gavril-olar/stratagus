@@ -1030,6 +1030,7 @@ static int IsoPoseFrame(const CUnit &unit, const CUnitType &type, int frame)
 	IsoPoseQuery query;
 	query.currAnim = unit.Anim.CurrAnim;
 	query.moveAnim = &type.Animations->Move;
+	query.stillAnim = &type.Animations->Still;
 	query.anim = unit.Anim.Anim;
 	query.wait = static_cast<int>(unit.Anim.Wait);
 	query.drawnFrame = frame;
@@ -1037,8 +1038,9 @@ static int IsoPoseFrame(const CUnit &unit, const CUnitType &type, int frame)
 	query.overlayActive = IsoOverlay::IsActive();
 	query.isoView = Projection::CurrentViewMode == Projection::ViewMode::Iso;
 	query.poses = &variant->Poses;
-	// walking takes the move cost of the field, as the animation was shown with it (action_move.cpp)
-	const int scale = Map.Field(unit.Offset)->getMoveCost();
+	// walking takes the move cost of the field, as the animation was shown with it (action_move.cpp);
+	// every other animation keeps the plain scale 8
+	const int scale = unit.Anim.CurrAnim == &type.Animations->Move ? Map.Field(unit.Offset)->getMoveCost() : 8;
 	query.cyclesOf = [&unit, scale](const CAnimation_Wait &w) { return w.Cycles(unit, scale); };
 	const std::optional<int> picture = IsoPosePicture(query);
 	return picture ? *picture : frame;
@@ -1056,7 +1058,17 @@ PixelDiff IsoMoveVisualLag(const CUnit &unit)
 	if (Projection::CurrentViewMode != Projection::ViewMode::Iso || unit.Type->Building
 	    || unit.Anim.CurrAnim == nullptr || unit.Type->Animations == nullptr
 	    || unit.Anim.CurrAnim != &unit.Type->Animations->Move || unit.Anim.Wait <= 0
-	    || unit.pathFinderData == nullptr || unit.pathFinderData->output.Length <= 0) {
+	    || unit.pathFinderData == nullptr) {
+		return PixelDiff(0, 0);
+	}
+	const PathFinderOutput &path = unit.pathFinderData->output;
+	// bound the stored path before indexing: a corrupt or loaded length never reads outside Path
+	if (path.Length == 0 || path.Length > PathFinderOutput::MAX_PATH_LENGTH) {
+		return PixelDiff(0, 0);
+	}
+	// only an active step direction lags: 8 is the stationary (0, 0) heading
+	const int direction = path.Path[path.Length - 1];
+	if (direction < 0 || direction >= 8) {
 		return PixelDiff(0, 0);
 	}
 	const int scale = Map.Field(unit.Offset)->getMoveCost();
@@ -1065,8 +1077,6 @@ PixelDiff IsoMoveVisualLag(const CUnit &unit)
 	if (!lag || *lag == 0) {
 		return PixelDiff(0, 0);
 	}
-	// the same step direction DoActionMove used (pathfinder.h)
-	const int direction = unit.pathFinderData->output.Path[unit.pathFinderData->output.Length - 1];
 	return PixelDiff(-Heading2X[direction] * *lag, -Heading2Y[direction] * *lag);
 }
 

@@ -165,6 +165,7 @@ IsoPoseQuery Query(const Anims &anims, std::size_t anim, int wait, int drawnFram
 	IsoPoseQuery q;
 	q.currAnim = &anims;
 	q.moveAnim = &anims; // the gate: the playing animation must be the Move one
+	q.stillAnim = nullptr; // set explicitly where the Still rule is under test
 	q.anim = anim;
 	q.wait = wait;
 	q.drawnFrame = drawnFrame;
@@ -395,3 +396,131 @@ TEST_CASE("MOV LAG guards: no wait, random wait, variable move, no move, bad rem
 	beyond.push_back(std::move(wait3));
 	CHECK_FALSE(IsoMoveLag(beyond, 2, 5, CyclesInOrder(beyond, {4})).has_value());
 }
+
+
+TEST_CASE("MOV POSES the Still animation stays plain even when it is also declared as Move")
+{
+	const Anims still = StandingStill();
+	IsoPoseQuery q = Query(still, 1, 3, 0);
+	q.stillAnim = &still;
+	CHECK_FALSE(IsoPosePicture(q).has_value());
+}
+
+TEST_CASE("MOV POSES a non-Move chop keeps its declared poses above step 20, with the trailing step 25 merged once")
+{
+	// The chop shape: frame 45, wait 2, frame 25, wait 1, frame 25, wait 2.
+	Anims chop;
+	auto frame45 = std::make_unique<CAnimation_Frame>();
+	frame45->Init("45", nullptr);
+	chop.push_back(std::move(frame45));
+	auto wait2 = std::make_unique<CAnimation_Wait>();
+	wait2->Init("2", nullptr);
+	chop.push_back(std::move(wait2));
+	auto frame25a = std::make_unique<CAnimation_Frame>();
+	frame25a->Init("25", nullptr);
+	chop.push_back(std::move(frame25a));
+	auto wait1 = std::make_unique<CAnimation_Wait>();
+	wait1->Init("1", nullptr);
+	chop.push_back(std::move(wait1));
+	auto frame25b = std::make_unique<CAnimation_Frame>();
+	frame25b->Init("25", nullptr);
+	chop.push_back(std::move(frame25b));
+	auto wait2b = std::make_unique<CAnimation_Wait>();
+	wait2b->Init("2", nullptr);
+	chop.push_back(std::move(wait2b));
+
+	const Anims walk = DoubledWalk();
+	const Anims still = StandingStill();
+	const std::map<std::string, std::vector<int>> chopPoses = {
+		{"45", {45, 85}},
+		{"45-25", {90, 25}},
+	};
+
+	auto chopQuery = [&](std::size_t anim, int wait, int drawnFrame) {
+		IsoPoseQuery q = Query(chop, anim, wait, drawnFrame);
+		q.currAnim = &chop;
+		q.moveAnim = &walk;
+		q.stillAnim = &still;
+		q.poses = &chopPoses;
+		q.cyclesOf = CyclesInOrder(chop, {2, 1, 2});
+		return q;
+	};
+
+	// The axe rises over the frame-45 wait (scale-8 waits, two cycles).
+	CHECK(IsoPosePicture(chopQuery(1, 2, 45)) == std::optional<int>(45));
+	CHECK(IsoPosePicture(chopQuery(1, 1, 45)) == std::optional<int>(85));
+
+	// The two trailing frame-25 steps are one run with the previous-step key
+	// "45-25": 90 then 25, played once, not restarted per step.
+	const auto run = IsoPoseRun(chop, 5, 2, CyclesInOrder(chop, {2, 1, 2}));
+	REQUIRE(run.has_value());
+	CHECK(run->frameStep == 4);
+	CHECK(run->previous == 45);
+	CHECK(run->elapsed == 1);
+	CHECK(run->total == 3);
+	CHECK(IsoPosePicture(chopQuery(5, 2, 25)) == std::optional<int>(90));
+	CHECK(IsoPosePicture(chopQuery(5, 1, 25)) == std::optional<int>(25));
+
+	// The facing sign survives the chop rows.
+	CHECK(IsoPosePicture(chopQuery(1, 1, -46)) == std::optional<int>(-86));
+	CHECK(IsoPosePicture(chopQuery(5, 1, -26)) == std::optional<int>(-26));
+
+	// Walk rows stay suppressed outside Move: frame-0 recovery and any walk
+	// step in a non-Move animation draw raw.
+	CHECK_FALSE(IsoPosePicture(chopQuery(3, 1, 0)).has_value());
+	Anims recovery;
+	auto frame0 = std::make_unique<CAnimation_Frame>();
+	frame0->Init("0", nullptr);
+	recovery.push_back(std::move(frame0));
+	auto wait3 = std::make_unique<CAnimation_Wait>();
+	wait3->Init("2", nullptr);
+	recovery.push_back(std::move(wait3));
+	IsoPoseQuery rec = Query(recovery, 1, 1, 0);
+	rec.currAnim = &recovery;
+	rec.moveAnim = &walk;
+	rec.stillAnim = &still;
+	CHECK_FALSE(IsoPosePicture(rec).has_value());
+}
+
+TEST_CASE("MOV LAG the drawn position never moves backwards across a move-to-wait transition")
+{
+	// frame 5, move 8, wait 4, frame 5, move 8, wait 4: one direction, two
+	// steps. Drawn offset along the path from the start: the real position is
+	// already at move's end, the figure is drawn lag pixels behind it.
+	Anims walk;
+	for (int i = 0; i < 6; ++i) {
+		if (i % 3 == 0) {
+			auto frame = std::make_unique<CAnimation_Frame>();
+			frame->Init("5", nullptr);
+			walk.push_back(std::move(frame));
+		} else if (i % 3 == 1) {
+			auto move = std::make_unique<CAnimation_Move>();
+			move->Init("8", nullptr);
+			walk.push_back(std::move(move));
+		} else {
+			auto wait = std::make_unique<CAnimation_Wait>();
+			wait->Init("4", nullptr);
+			walk.push_back(std::move(wait));
+		}
+	}
+	const auto cycles = CyclesInOrder(walk, {4, 4});
+
+	int drawn = 0; // along the path, map pixels from the start
+	int previousDrawn = drawn - 1; // force the first check to pass strictly
+	for (int step = 0; step < 2; ++step) {
+		drawn += 8; // DoActionMove applied the move of this step at once
+		for (int remaining = 3; remaining >= 1; --remaining) {
+			const auto lag = IsoMoveLag(walk, 3 * step + 2, remaining, cycles);
+			REQUIRE(lag.has_value());
+			drawn -= *lag; // the figure is drawn lag pixels back
+			CHECK(drawn >= previousDrawn); // never backwards
+			previousDrawn = drawn;
+			drawn += *lag; // restore the real position for the next cycle
+		}
+	}
+	// The lag starts near N and ends near 0 within each wait.
+	CHECK(IsoMoveLag(walk, 2, 3, cycles) == std::optional<int>(6));
+	CHECK(IsoMoveLag(walk, 2, 1, cycles) == std::optional<int>(2));
+}
+
+

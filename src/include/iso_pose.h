@@ -9,10 +9,12 @@
 //      Stage 1 of the jerky-movement fix (handover
 //      build/evidence/MOV/HANDOVER-jerky-movement.md, Astra report A4.G/MOV):
 //
-//      - The in-between pose lists apply to the walk animation only. Standing
-//        (Still), attack recovery and every other animation draw their raw
-//        frames, so a standing figure no longer flips between foot
-//        positions.
+//      - The walk rows (steps 0-20) apply to the Move animation only:
+//        standing (Still) is always plain, and outside Move the walk rows
+//        are suppressed (attack recovery on frame 0 included), so a standing
+//        figure no longer flips between foot positions. Declared non-walk
+//        poses (steps above 20, chop, repair, merged trailing steps) still
+//        apply to the other animations, with the wait scale 8 as before.
 //      - Neighbouring frame steps with the same plain frame inside one linear
 //        block are merged into one run: the pose list is not restarted per
 //        frame step, the waits are summed.
@@ -58,6 +60,7 @@
 struct IsoPoseQuery {
 	const std::vector<std::unique_ptr<CAnimation>> *currAnim = nullptr; /// unit.Anim.CurrAnim
 	const std::vector<std::unique_ptr<CAnimation>> *moveAnim = nullptr; /// type.Animations->Move
+	const std::vector<std::unique_ptr<CAnimation>> *stillAnim = nullptr; /// type.Animations->Still
 	std::size_t anim = 0;     /// unit.Anim.Anim
 	int wait = 0;             /// unit.Anim.Wait: > 0 mid-wait on the current opcode, == 0 the opcode at anim is not yet executed
 	int drawnFrame = 0;       /// the frame to draw, after the facing sign
@@ -289,21 +292,28 @@ inline std::optional<int> IsoMoveLag(const std::vector<std::unique_ptr<CAnimatio
 */
 inline std::optional<int> IsoPosePicture(const IsoPoseQuery &q)
 {
-	// The in-between lists belong to the walk: no idle twitch, no attack
-	// recovery leakage.
-	if (!q.isoView || !q.overlayActive || q.building || q.currAnim == nullptr || q.currAnim != q.moveAnim) {
+	if (!q.isoView || !q.overlayActive || q.building || q.currAnim == nullptr) {
 		return std::nullopt;
 	}
 	if (q.poses == nullptr || q.poses->empty()) {
+		return std::nullopt;
+	}
+	const bool mirrored = q.drawnFrame < 0;
+	const int stored = mirrored ? -q.drawnFrame - 1 : q.drawnFrame;
+	const int step = stored / 5 * 5;
+	// MOV review: standing is always plain. Outside Move only the walk rows
+	// (steps 0-20) are suppressed - attack recovery on frame 0 included -
+	// while declared non-walk poses (steps above 20) still apply.
+	if (q.stillAnim != nullptr && q.currAnim == q.stillAnim) {
+		return std::nullopt;
+	}
+	if (q.currAnim != q.moveAnim && step <= 20) {
 		return std::nullopt;
 	}
 	const auto run = IsoPoseRun(*q.currAnim, q.anim, q.wait, q.cyclesOf);
 	if (!run) {
 		return std::nullopt;
 	}
-	const bool mirrored = q.drawnFrame < 0;
-	const int stored = mirrored ? -q.drawnFrame - 1 : q.drawnFrame;
-	const int step = stored / 5 * 5;
 
 	// The pose list: previous-step key first, then the plain one.
 	const std::string plainKey = std::to_string(step);
