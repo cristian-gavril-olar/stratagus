@@ -717,8 +717,10 @@ void CViewport::DrawStandingOverUnexplored() const
 	}
 	static std::vector<uint8_t> unexplored;
 	static std::vector<uint8_t> fogged;   // R9.2: explored, not visible now (the fog)
+	static std::vector<uint8_t> painted;  // R9.2: fogged pixels that a bright (not dim) standing thing has repainted this frame
 	unexplored.assign(static_cast<size_t>(viewW) * viewH, 0);
 	fogged.assign(static_cast<size_t>(viewW) * viewH, 0);
+	painted.assign(static_cast<size_t>(viewW) * viewH, 0);
 	const int H = Projection::DiamondHeight(Projection::CurrentWorldScale);
 	const PixelPos origin = Map.TilePosToMapPixelPos_TopLeft(this->MapPos) + this->Offset;
 	int minX = 1 << 30, minY = 1 << 30, maxX = -(1 << 30), maxY = -(1 << 30);
@@ -763,11 +765,12 @@ void CViewport::DrawStandingOverUnexplored() const
 		}
 		// R9.2: the mask of this item's box: never-explored pixels, and for a standing thing that is not dim (it has a
 		// tile visible now), the fogged pixels too, so that its whole picture stays bright over the fog. Nothing else.
-		// cheap test first (memchr on the two masks), the per-pixel mask only when something is inside the box
+		// a bright thing repaints the fog; a dim thing repaints what was repainted before it (so that it stays in front)
+		const std::vector<uint8_t> &overFog = dim ? painted : fogged;
 		bool any = false;
 		for (int y = top; y < bottom && !any; ++y) {
 			const size_t at = static_cast<size_t>(y - view.y) * viewW + left - view.x;
-			any = memchr(&unexplored[at], 1, w) != nullptr || (!dim && memchr(&fogged[at], 1, w) != nullptr);
+			any = memchr(&unexplored[at], 1, w) != nullptr || memchr(&overFog[at], 1, w) != nullptr;
 		}
 		if (!any) {
 			continue;
@@ -778,7 +781,7 @@ void CViewport::DrawStandingOverUnexplored() const
 			uint8_t *row = &itemMark[static_cast<size_t>(y - top) * w];
 			const size_t at = static_cast<size_t>(y - view.y) * viewW + left - view.x;
 			for (int x = 0; x < w; ++x) {
-				row[x] = unexplored[at + x] || (!dim && fogged[at + x]);
+				row[x] = unexplored[at + x] || overFog[at + x];
 			}
 		}
 		const auto marks = [&](int y) { return &itemMark[static_cast<size_t>(y - top) * w]; };
@@ -799,6 +802,11 @@ void CViewport::DrawStandingOverUnexplored() const
 			for (int x = 0; x < w; ++x) {
 				if (!mark[x]) {
 					row[x] = old[x];
+				} else if (!dim && row[x] != old[x]) {
+					const size_t at = static_cast<size_t>(y - view.y) * viewW + left + x - view.x;
+					if (fogged[at]) {
+						painted[at] = 1;   // a bright thing changed this fogged pixel
+					}
 				}
 			}
 			if (!dim) {
