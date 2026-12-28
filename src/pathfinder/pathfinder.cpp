@@ -454,9 +454,10 @@ std::pair<int, Vec2i> NextPathElement(CUnit &unit)
 	int result = output.Length;
 	// The next tile is free enough to step on without a wait.
 	const bool canStep = UnitCanBeAt(unit, unit.tilePos + dir)
-		// A friendly unit may stand there: pass over it, but the path must
-		// continue after this step (a goal tile is never a pass-through tile).
-		|| (output.Length > 1 && UnitPassableAt(unit, unit.tilePos + dir));
+		// A friendly unit may stand there: pass over it, but never onto the
+		// goal tile itself (a goal is never a pass-through tile).
+		|| (UnitPassableAt(unit, unit.tilePos + dir)
+			&& (unit.tilePos + dir != input.GetGoalPos()));
 	if (canStep == false) {
 		// If obstructing unit is moving, wait for a bit.
 		if (output.Fast) {

@@ -427,7 +427,9 @@ void COrder_Still::Execute(CUnit &unit) /* override */
 	}
 	// A unit on a tile another unit also uses (a pass-through remnant)
 	// steps aside once, deterministically, before it stands or shoots.
+	// The still order ends here; the queued escape move runs next.
 	if (UnitEscapeSharedTile(unit)) {
+		this->Finished = true;
 		return;
 	}
 	this->Finished = false;
