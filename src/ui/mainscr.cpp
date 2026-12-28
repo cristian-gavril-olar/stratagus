@@ -1239,8 +1239,8 @@ static void InfoPanel_draw_no_selection()
 		if (UI.DefaultUnitPortrait.size() > 0) {
 			DrawTypePortrait(UnitTypeByIdent(UI.DefaultUnitPortrait));
 		}
-		if (NoSelectionLayout) {
-			InfoPanel_draw_tree(*NoSelectionLayout);   // UI.T: the tree clicked on, if any
+		if (NoSelectionLayout && Projection::CurrentViewMode != Projection::ViewMode::Iso) {
+			InfoPanel_draw_tree(*NoSelectionLayout);   // UI.T, Classic only: the tree clicked on, in the empty panel
 		}
 		if (Preference.ShowNoSelectionStats && NoSelectionLayout) {
 			InfoPanel_draw_stats(*NoSelectionLayout);

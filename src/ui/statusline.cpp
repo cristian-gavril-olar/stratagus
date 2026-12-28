@@ -35,7 +35,11 @@
 
 #include "stratagus.h"
 
+#include "map.h"
 #include "menus.h"
+#include "player.h"
+#include "projection.h"
+#include "translate.h"
 
 #include "ui/statusline.h"
 
@@ -47,6 +51,37 @@
 /**
 **  Draw status line.
 */
+/**
+**  UI.T (Opus): the marked tree as one line in a small box in the status line's row, 8 px right of its frame, in the
+**  isometric view only. Above the status line when it does not fit. Display only.
+*/
+static void DrawTreeBox(const CStatusLine &status)
+{
+	if (!InspectedTree || Projection::CurrentViewMode != Projection::ViewMode::Iso || ThisPlayer == nullptr
+		|| !Map.Info.IsPointOnMap(*InspectedTree)) {
+		return;
+	}
+	const CMapField &mf = *Map.Field(*InspectedTree);
+	const bool visible = mf.playerInfo.IsVisible(*ThisPlayer);
+	if (visible && !mf.IsTerrainResourceOnMap(WoodCost)) {
+		InspectedTree.reset();
+		return;
+	}
+	CFont &font = *status.Font;
+	const std::string text = visible ? std::string(_("Wood in tree:")) + " " + std::to_string(mf.Value) : std::string(_("Tree"));
+	const int h = 24;
+	const int w = font.Width(text) + 16;
+	int x = status.TextX + status.Width + 8;
+	int y = status.TextY + (font.Height() - h) / 2;
+	if (x + w > Video.Width) {                 // does not fit beside the status line (1280x800): directly above it
+		x = status.TextX;
+		y = status.TextY - h - 2;
+	}
+	Video.FillTransRectangleClip(ColorBlack, x, y, w, h, 178);      // about 70 percent opaque
+	Video.DrawRectangleClip(Video.MapRGB(TheScreen->format, 139, 94, 43), x, y, w, h);   // a 1 px brown line
+	CLabel(font).Draw(x + 8, y + (h - font.Height()) / 2, text);
+}
+
 void CStatusLine::Draw()
 {
 	const std::string &announced = this->Announcement();
@@ -58,6 +93,7 @@ void CStatusLine::Draw()
 		CLabel(*this->Font).DrawClip(this->TextX, this->TextY, text);
 		PopClipping();
 	}
+	DrawTreeBox(*this);
 }
 
 /**
