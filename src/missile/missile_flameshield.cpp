@@ -55,6 +55,10 @@ void MissileFlameShield::Action() /* override */
 	};
 
 	this->Wait = this->Type->Sleep;
+	if (!this->TargetUnit) {  // created without a target (script); nothing to orbit or damage
+		this->TTL = 0;
+		return;
+	}
 	if (this->NextMissileFrame(1, 0)) {
 		this->SpriteFrame = 0;
 	}

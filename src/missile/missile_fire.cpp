@@ -45,9 +45,13 @@
 */
 void MissileFire::Action() /* override */
 {
+	this->Wait = this->Type->Sleep;
+	if (!this->SourceUnit) {  // created without a source (script/impact); no owner to check
+		this->TTL = 0;
+		return;
+	}
 	CUnit &unit = *this->SourceUnit;
 
-	this->Wait = this->Type->Sleep;
 	if (unit.IsAlive() == false) {
 		this->TTL = 0;
 		return;

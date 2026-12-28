@@ -551,6 +551,7 @@ set(stratagus_tests_SRCS
 	tests/stratagus/test_iso_minimap.cpp
 	tests/stratagus/test_luacallback.cpp
 	tests/stratagus/test_missile_fire.cpp
+	tests/stratagus/test_missile_null_units.cpp
 	tests/stratagus/test_resource_cleanup.cpp
 	tests/stratagus/test_select_area.cpp
 	tests/stratagus/test_burning_fire.cpp
