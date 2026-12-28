@@ -43,6 +43,7 @@
 #include "cursor.h"
 #include "font.h"
 #include "interface.h"
+#include "iso_overlay.h"
 #include "map.h"
 #include "menus.h"
 #include "minimap.h"
@@ -2078,6 +2079,36 @@ void UIHandleButtonDown(unsigned button)
 **  @param button  Button released.
 */
 std::optional<Vec2i> InspectedTree;   // UI.T: display only
+
+/**
+**  UI.Z step 2: one step of the world scale (direction +1 or -1), isometric view only. With atPointer (the wheel) the map
+**  point under the pointer stays under it; otherwise (the keys) the point in the middle of the view stays in the middle.
+*/
+void ZoomWorldScale(int direction, bool atPointer)
+{
+	if (Projection::CurrentViewMode != Projection::ViewMode::Iso || UI.MouseViewport == nullptr) {
+		return;
+	}
+	if (direction == 0) {
+		return;                                 // a read: no step
+	}
+	const int current = static_cast<int>(Projection::CurrentWorldScale);
+	const int next = std::clamp(current + (direction > 0 ? 1 : -1), 0, 2);
+	if (next == current) {
+		return;
+	}
+	CViewport &vp = *UI.MouseViewport;
+	const PixelPos centre((vp.TopLeftPos.x + vp.BottomRightPos.x) / 2, (vp.TopLeftPos.y + vp.BottomRightPos.y) / 2);
+	const PixelPos anchor = vp.ScreenToMapPixelPos(atPointer ? CursorScreenPos : centre);
+	IsoOverlay::SetWorldScale(next);
+	if (atPointer) {
+		const PixelPos now = vp.ScreenToMapPixelPos(CursorScreenPos);
+		const PixelPos middle = vp.ScreenToMapPixelPos(centre);
+		vp.Center(PixelPos(middle.x + anchor.x - now.x, middle.y + anchor.y - now.y));
+	} else {
+		vp.Center(anchor);
+	}
+}
 
 /**
 **  UI.T: a left click on ground with no unit under the pointer marks the tree there, if the tile has wood and is explored.

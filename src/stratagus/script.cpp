@@ -376,6 +376,28 @@ static int CclScaledIconStatsForTest(lua_State *l)
 }
 
 // R10 test hook only (read-only): the pointer position the game has, for checking that input arrives.
+// UI.Z step 2 test hook only (read-only): the tile under the pointer, and the tile in the middle of the view.
+static int CclTileAtPointerForTest(lua_State *l)
+{
+	const CViewport &vp = *UI.MouseViewport;
+	const Vec2i under = vp.ScreenToTilePos(CursorScreenPos);
+	const PixelPos centre((vp.TopLeftPos.x + vp.BottomRightPos.x) / 2, (vp.TopLeftPos.y + vp.BottomRightPos.y) / 2);
+	const Vec2i middle = vp.ScreenToTilePos(centre);
+	lua_pushinteger(l, under.x);
+	lua_pushinteger(l, under.y);
+	lua_pushinteger(l, middle.x);
+	lua_pushinteger(l, middle.y);
+	return 4;
+}
+
+// UI.Z step 2 test hook only: one step of the scale, with the point under the pointer (true) or the middle (false) kept.
+static int CclZoomForTest(lua_State *l)
+{
+	ZoomWorldScale(static_cast<int>(LuaToNumber(l, 1)), LuaToBoolean(l, 2));
+	lua_pushinteger(l, static_cast<int>(Projection::CurrentWorldScale));
+	return 1;
+}
+
 // UI.T test hook only (read-only): the tree inspected: has, visible now, wood, x, y.
 static int CclTreeInspectForTest(lua_State *l)
 {
@@ -3215,6 +3237,8 @@ void ScriptRegister()
 	lua_register(Lua, "GameCursorForTest", CclGameCursorForTest);
 	lua_register(Lua, "SpeedKeyForTest", CclSpeedKeyForTest);
 	lua_register(Lua, "TreeInspectForTest", CclTreeInspectForTest);
+	lua_register(Lua, "ZoomForTest", CclZoomForTest);
+	lua_register(Lua, "TileAtPointerForTest", CclTileAtPointerForTest);
 	lua_register(Lua, "HoverForTest", CclHoverForTest);
 	lua_register(Lua, "ClickForTest", CclClickForTest);
 	lua_register(Lua, "ScaledIconStatsForTest", CclScaledIconStatsForTest);

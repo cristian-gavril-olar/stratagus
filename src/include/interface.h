@@ -362,6 +362,8 @@ bool HandleCommandKey(int key);
 std::string GameSpeedFactor();
 /// UI.T: the tree last clicked on empty ground (display only: nothing in it enters the game state).
 extern std::optional<Vec2i> InspectedTree;
+/// UI.Z step 2: one world scale step; atPointer (wheel): the point under the pointer stays; otherwise the middle stays.
+void ZoomWorldScale(int direction, bool atPointer);
 
 //
 // Chaos pur.
