@@ -717,13 +717,31 @@ static bool CommandKey(int key)
 			CenterOnMessage();
 			break;
 
-		case SDLK_EQUALS: // plus is shift-equals.
+		case SDLK_EQUALS: // plus is shift-equals. Ctrl+plus zooms the map (UI.Z), plain plus is the game speed.
 		case SDLK_KP_PLUS:
-			UiIncreaseGameSpeed();
+			if (KeyModifiers & ModifierControl) {
+				ZoomWorldScale(1, false);
+			} else {
+				UiIncreaseGameSpeed();
+			}
 			break;
 
-		case SDLK_MINUS: // - Slower
+		case SDLK_PAGEUP:      // the wheel is sent as Ctrl+Alt+PageUp/PageDown (sdl.cpp): UI.Z, over the map only
+		case SDLK_PAGEDOWN:
+			if ((KeyModifiers & (ModifierControl | ModifierAlt)) == (ModifierControl | ModifierAlt)) {
+				if (CursorOn == ECursorOn::Map) {
+					ZoomWorldScale(key == SDLK_PAGEUP ? 1 : -1, true);
+				}
+				break;
+			}
+			return false;
+
+		case SDLK_MINUS: // - Slower. Ctrl+minus zooms the map out (UI.Z).
 		case SDLK_KP_MINUS:
+			if (KeyModifiers & ModifierControl) {
+				ZoomWorldScale(-1, false);
+				break;
+			}
 			UiDecreaseGameSpeed();
 			break;
 		case SDLK_KP_MULTIPLY:

@@ -376,6 +376,26 @@ static int CclScaledIconStatsForTest(lua_State *l)
 }
 
 // R10 test hook only (read-only): the pointer position the game has, for checking that input arrives.
+// UI.Z step 3 test hook only: a key with the given modifiers through the keyboard path (HandleKeyDown); returns the
+// cycles per second and the scale afterwards.
+static int CclKeyWithModifiersForTest(lua_State *l)
+{
+	const unsigned key = static_cast<unsigned>(LuaToNumber(l, 1));
+	const unsigned saved = KeyModifiers;
+	KeyModifiers = 0;
+	if (LuaToBoolean(l, 2)) {
+		KeyModifiers |= ModifierControl;
+	}
+	if (LuaToBoolean(l, 3)) {
+		KeyModifiers |= ModifierAlt;
+	}
+	HandleKeyDown(key, key);
+	KeyModifiers = saved;
+	lua_pushinteger(l, CyclesPerSecond);
+	lua_pushinteger(l, static_cast<int>(Projection::CurrentWorldScale));
+	return 2;
+}
+
 // UI.Z step 2 test hook only (read-only): the tile under the pointer, and the tile in the middle of the view.
 static int CclTileAtPointerForTest(lua_State *l)
 {
@@ -3238,6 +3258,7 @@ void ScriptRegister()
 	lua_register(Lua, "SpeedKeyForTest", CclSpeedKeyForTest);
 	lua_register(Lua, "TreeInspectForTest", CclTreeInspectForTest);
 	lua_register(Lua, "ZoomForTest", CclZoomForTest);
+	lua_register(Lua, "KeyWithModifiersForTest", CclKeyWithModifiersForTest);
 	lua_register(Lua, "TileAtPointerForTest", CclTileAtPointerForTest);
 	lua_register(Lua, "HoverForTest", CclHoverForTest);
 	lua_register(Lua, "ClickForTest", CclClickForTest);
