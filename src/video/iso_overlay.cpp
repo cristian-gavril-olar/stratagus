@@ -27,6 +27,7 @@
 #include "video.h"
 
 #include <algorithm>
+#include <array>
 #include <cstdio>
 #include <map>
 #include <set>
@@ -46,7 +47,35 @@ struct Declaration {
 fs::path Directory;
 std::map<std::string, Declaration> Declarations;
 std::map<std::string, std::map<std::string, std::vector<int>>> PoseDeclarations;
-std::unordered_map<const CGraphic *, Variant> Variants;
+// UI.Z step 1: one table of pictures per scale (1x, 1.5x, 2x). Load() records its arguments; a scale is filled from the
+// records the first time it is used, so a switch never clears pictures a unit or building still needs.
+std::array<std::unordered_map<const CGraphic *, Variant>, 3> VariantsByScale;
+std::array<std::map<std::string, Terrain>, 3> TerrainsByScale;
+struct LoadRequest {
+	const CGraphic *Classic = nullptr;
+	std::string ClassicPath;
+	PixelSize ClassicSize;
+	PixelPos ClassicOffset;
+	bool Flip = false;
+	bool TeamColour = true;
+};
+std::vector<LoadRequest> Requests;
+std::array<bool, 3> Filled{false, false, false};
+
+int ScaleIndex(Projection::WorldScale scale)
+{
+	return static_cast<int>(scale);
+}
+
+std::unordered_map<const CGraphic *, Variant> &CurrentVariants()
+{
+	return VariantsByScale[ScaleIndex(Projection::CurrentWorldScale)];
+}
+
+std::map<std::string, Terrain> &CurrentTerrains()
+{
+	return TerrainsByScale[ScaleIndex(Projection::CurrentWorldScale)];
+}
 std::set<const CGraphic *> Reported;
 
 struct TerrainDeclaration {
@@ -56,7 +85,7 @@ struct TerrainDeclaration {
 };
 std::map<std::string, TerrainDeclaration> TerrainDeclarations;
 std::map<std::string, Terrain> Terrains; ///< by file path; Sprite is null for a missing file
-std::vector<std::shared_ptr<CPlayerColorGraphic>> TerrainGraphics;
+std::vector<std::shared_ptr<CPlayerColorGraphic>> TerrainGraphics;   // all scales: kept while the game runs
 
 std::string Normalized(const std::string &path)
 {
@@ -95,8 +124,8 @@ const Terrain *FindTerrain(const std::string &kind, const Vec2i &tile, int varia
 	}
 	const std::string name = (fs::path(Map.Tileset.ImageFile).parent_path()
 	                          / (kind + "-" + std::to_string(variant + 1) + ".png")).generic_string();
-	auto found = Terrains.find(name);
-	if (found == Terrains.end()) {
+	auto found = CurrentTerrains().find(name);
+	if (found == CurrentTerrains().end()) {
 		Terrain terrain;
 		const fs::path file = Directory / "iso" / ScaleFolder(Projection::CurrentWorldScale) / fs::path(name).relative_path();
 		if (fs::exists(file)) {
@@ -109,7 +138,7 @@ const Terrain *FindTerrain(const std::string &kind, const Vec2i &tile, int varia
 		} else {
 			printf("iso-fallback: %s\n", name.c_str());
 		}
-		found = Terrains.emplace(name, terrain).first;
+		found = CurrentTerrains().emplace(name, terrain).first;
 	}
 	return found->second.Sprite ? &found->second : nullptr;
 }
@@ -178,10 +207,10 @@ bool IsActive()
 	return !Directory.empty();
 }
 
-void Load(const CGraphic *classic, const std::string &classicPath, const PixelSize &classicSize,
-          const PixelPos &classicOffset, bool flip, bool teamColour)
+static void LoadCurrent(const CGraphic *classic, const std::string &classicPath, const PixelSize &classicSize,
+                        const PixelPos &classicOffset, bool flip, bool teamColour)
 {
-	if (!IsActive() || classic == nullptr || Variants.count(classic) != 0) {
+	if (!IsActive() || classic == nullptr || CurrentVariants().count(classic) != 0) {
 		return;
 	}
 	const std::string name = Normalized(classicPath);
@@ -231,24 +260,71 @@ void Load(const CGraphic *classic, const std::string &classicPath, const PixelSi
 			return nullptr;
 		}
 		const Variant made = withMask(sheet, base);
-		Variants[made.Sprite.get()] = made;
+		CurrentVariants()[made.Sprite.get()] = made;
 		return made.Sprite;
 	};
 	variant.Build = extra("_build");
 	variant.Damaged1 = extra("_damaged1");
 	variant.Damaged2 = extra("_damaged2");
-	Variants[classic] = variant;
+	CurrentVariants()[classic] = variant;
+}
+
+void Load(const CGraphic *classic, const std::string &classicPath, const PixelSize &classicSize,
+          const PixelPos &classicOffset, bool flip, bool teamColour)
+{
+	if (!IsActive() || classic == nullptr) {
+		return;
+	}
+	// record the arguments once, so that every scale can be filled from them later (UI.Z step 1)
+	bool recorded = false;
+	for (const LoadRequest &r : Requests) {
+		recorded = recorded || r.Classic == classic;
+	}
+	if (!recorded) {
+		Requests.push_back(LoadRequest{classic, Normalized(classicPath), classicSize, classicOffset, flip, teamColour});
+		for (int i = 0; i < 3; ++i) {              // the other scales miss this record: they are filled again when used
+			if (i != ScaleIndex(Projection::CurrentWorldScale)) {
+				Filled[i] = false;
+			}
+		}
+	}
+	LoadCurrent(classic, classicPath, classicSize, classicOffset, flip, teamColour);
+}
+
+void FillScale(int index)
+{
+	if (index < 0 || index > 2 || Filled[index] || !IsActive()) {
+		return;
+	}
+	const Projection::WorldScale saved = Projection::CurrentWorldScale;
+	Projection::CurrentWorldScale = static_cast<Projection::WorldScale>(index);
+	for (const LoadRequest &r : Requests) {
+		LoadCurrent(r.Classic, r.ClassicPath, r.ClassicSize, r.ClassicOffset, r.Flip, r.TeamColour);
+	}
+	Projection::CurrentWorldScale = saved;
+	Filled[index] = true;
+}
+
+void SetWorldScale(int index)
+{
+	if (index < 0 || index > 2) {
+		return;
+	}
+	FillScale(index);                                   // the pictures of the new scale, from the records, if not yet
+	Projection::CurrentWorldScale = static_cast<Projection::WorldScale>(index);
 }
 
 void Remove(const CGraphic *classic)
 {
-	Variants.erase(classic);
+	for (auto &table : VariantsByScale) {
+		table.erase(classic);
+	}
 }
 
 const Variant *Find(const CGraphic *classic)
 {
-	const auto it = Variants.find(classic);
-	return it == Variants.end() ? nullptr : &it->second;
+	const auto it = CurrentVariants().find(classic);
+	return it == CurrentVariants().end() ? nullptr : &it->second;
 }
 
 void NoteFallback(const CGraphic *classic)
@@ -261,9 +337,15 @@ void NoteFallback(const CGraphic *classic)
 
 void Clear()
 {
-	Variants.clear();
+	for (auto &table : VariantsByScale) {
+		table.clear();
+	}
+	for (auto &table : TerrainsByScale) {
+		table.clear();
+	}
+	Requests.clear();
+	Filled = {false, false, false};
 	Reported.clear();
-	Terrains.clear();
 	TerrainGraphics.clear();
 	IsoGround::Clear();
 }

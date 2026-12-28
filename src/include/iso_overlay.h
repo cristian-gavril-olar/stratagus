@@ -73,6 +73,8 @@ bool IsActive();
 /// teamColour false (effects): the picture is drawn as it is and needs no <name>_team.png.
 void Load(const CGraphic *classic, const std::string &classicPath, const PixelSize &classicSize,
           const PixelPos &classicOffset, bool flip, bool teamColour = true);
+/// UI.Z step 1: make the pictures of a scale (0 = 1x, 1 = 1.5x, 2 = 2x) current; filled from the recorded Load() calls on first use.
+void SetWorldScale(int scaleIndex);
 /// A-4.G: declare the in-between steps of a replacement's game frame steps (see Variant::Poses).
 void DefinePoses(const std::string &classicPath, const std::map<std::string, std::vector<int>> &poses);
 /// A-4.G: the index of the picture for elapsed of total cycles, 0 to count-1. Total 0 or less gives 0.
