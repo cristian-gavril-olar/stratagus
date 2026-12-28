@@ -41,6 +41,7 @@
 #include "fov.h"
 #include "iolib.h"
 #include "player.h"
+#include "settings.h"
 #include "tileset.h"
 #include "unit.h"
 #include "unit_manager.h"
@@ -286,9 +287,11 @@ bool UnitCanBeAt(const CUnit &unit, const Vec2i &pos)
 /**
 **  Can a unit step onto this tile, counting friendly units as passable.
 **
-**  The tile is enterable if it is enterable in the usual sense, or if the
-**  only things blocking it are living land units that the friendly
-**  pass-through option may walk over (see CanUnitPassThrough).
+**  Every tile of the mover's footprint is checked: the terrain and all
+**  non-unit obstacles (walls, trees, rocks) must be enterable as usual;
+**  only the blocking contribution of living friendly land units the
+**  friendly pass-through option allows is removed. With the option off
+**  this is exactly UnitCanBeAt.
 **
 **  @param unit  unit to be checked.
 **  @param pos   map tile position.
@@ -300,18 +303,38 @@ bool UnitPassableAt(const CUnit &unit, const Vec2i &pos)
 	if (Map.Info.IsPointOnMap(pos) == false) {
 		return false;
 	}
-	bool allPass = true;
-	bool any = false;
-	for (const CUnit *const other : Map.Field(pos)->UnitCache) {
-		if (other == &unit) {
-			continue;
-		}
-		any = true;
-		if (!CanUnitPassThrough(unit, *other)) {
-			return false;
-		}
+	if (GameSettings.GetUserGameSetting(Settings::UserGameSettingFriendlyPassThrough) == false) {
+		return UnitCanBeAt(unit, pos);
 	}
-	return any ? allPass : UnitTypeCanBeAt(*unit.Type, pos);
+	const int mask = unit.Type->MovementMask;
+	const int unitFlags = MapFieldLandUnit | MapFieldAirUnit | MapFieldSeaUnit;
+	int h = unit.Type->TileHeight;
+	const int w = unit.Type->TileWidth;
+	unsigned int index = pos.y * Map.Info.MapWidth;
+	int y = pos.y;
+	do {
+		for (int addx = 0; addx < w; ++addx) {
+			if (Map.Info.IsPointOnMap(pos.x + addx, y) == false) {
+				return false;
+			}
+			const CMapField *mf = Map.Field(pos.x + addx + index);
+			// Terrain and fixed things (walls, trees, rocks, buildings)
+			// block as always; only unit occupancy may be forgiven.
+			const int flag = mf->Flags & mask;
+			if (flag && (flag & ~unitFlags)) {
+				return false;
+			}
+			// Every unit standing on the tile must be passable.
+			for (const CUnit *const other : mf->UnitCache) {
+				if (other != &unit && CanUnitPassThrough(unit, *other) == false) {
+					return false;
+				}
+			}
+		}
+		index += Map.Info.MapWidth;
+		++y;
+	} while (--h);
+	return true;
 }
 
 /**

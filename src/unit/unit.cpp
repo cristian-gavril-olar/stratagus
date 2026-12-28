@@ -1093,21 +1093,44 @@ static void UnitInXY(CUnit &unit, const Vec2i &pos)
 */
 bool UnitEscapeSharedTile(CUnit &unit)
 {
-	if (unit.Removed || unit.Type->Building) {
+	// Off means off: today's game must not change at all.
+	if (GameSettings.GetUserGameSetting(Settings::UserGameSettingFriendlyPassThrough) == false) {
 		return false;
 	}
-	// Only when the unit actually shares its tile with another unit.
+	if (unit.Removed || unit.Type->Building || unit.Type->MoveType != EMovement::Land) {
+		return false;
+	}
+	// Who shares the tile with the unit? Only living land units of one
+	// tile count: a flyer above, a corpse, a building do not force a move.
 	bool shared = false;
+	int highest = UnitNumber(unit);
 	for (const CUnit *const other : Map.Field(unit.tilePos)->UnitCache) {
-		if (other != &unit) {
-			shared = true;
-			break;
+		if (other == &unit) {
+			continue;
 		}
+		if (other->Removed || other->IsAlive() == false
+			|| other->Type->Building
+			|| other->Type->MoveType != EMovement::Land
+			|| other->Type->TileWidth != 1 || other->Type->TileHeight != 1) {
+			continue;
+		}
+		shared = true;
+		highest = std::max(highest, UnitNumber(*other));
 	}
 	if (shared == false) {
 		return false;
 	}
-	// Nearest free tile first, ties in fixed reading order.
+	// The unit with the higher number goes; the others wait.
+	if (UnitNumber(unit) != highest) {
+		return false;
+	}
+	// Hold position stays hold position.
+	const COrder *order = unit.CurrentOrder();
+	if (order != nullptr && order->Action == UnitAction::StandGround) {
+		return false;
+	}
+	// Nearest free tile first, ties in fixed reading order. The escape
+	// move is queued after the waiting orders, none of them are dropped.
 	for (int radius = 1; radius <= 8; ++radius) {
 		for (int dy = -radius; dy <= radius; ++dy) {
 			for (int dx = -radius; dx <= radius; ++dx) {
@@ -1124,7 +1147,7 @@ bool UnitEscapeSharedTile(CUnit &unit)
 				if (UnitCanBeAt(unit, pos) == false) {
 					continue;
 				}
-				CommandMove(unit, pos, EFlushMode::On);
+				CommandMove(unit, pos, EFlushMode::Off);
 				return true;
 			}
 		}
@@ -1152,10 +1175,17 @@ bool CanUnitPassThrough(const CUnit &mover, const CUnit &obstacle)
 	if (GameSettings.GetUserGameSetting(Settings::UserGameSettingFriendlyPassThrough) == false) {
 		return false;
 	}
-	if (obstacle.Removed) {
+	if (obstacle.Removed || obstacle.IsAlive() == false) {
 		return false;
 	}
-	if (obstacle.Type->Building) {
+	if (mover.IsAlive() == false) {
+		return false;
+	}
+	if (obstacle.Type->Building || mover.Type->Building) {
+		return false;
+	}
+	if (mover.Type->TileWidth != 1 || mover.Type->TileHeight != 1
+		|| obstacle.Type->TileWidth != 1 || obstacle.Type->TileHeight != 1) {
 		return false;
 	}
 	if (mover.Type->MoveType != EMovement::Land

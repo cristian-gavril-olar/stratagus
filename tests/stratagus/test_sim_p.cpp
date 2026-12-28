@@ -7,9 +7,11 @@
 
 #include <doctest.h>
 
+#include "actions.h"
 #include "map.h"
 #include "settings.h"
 #include "unit.h"
+#include "unit_manager.h"
 #include "unittype.h"
 
 namespace
@@ -24,7 +26,11 @@ struct TestUnit
 	TestUnit()
 	{
 		type.BoolFlag.resize(UnitTypeVar.GetNumberBoolFlag()); // SOLID_INDEX
+		type.TileWidth = 1;
+		type.TileHeight = 1;
 		unit.Type = &type;
+		// A live unit always has an order; a standing one for these tests.
+		unit.Orders.push_back(COrder::NewActionStill());
 	}
 };
 
@@ -75,8 +81,10 @@ TEST_CASE("Friendly pass-through: allied unit on the tile is steppable, enemy is
 	Map.Create();
 
 	TestUnit friendUnit;
-	friendUnit.unit.Player = &friendUnit.player; // player 0, like the mover
+	friendUnit.player.Index = 0; // the mover is player 0 too
+	friendUnit.unit.Player = &friendUnit.player;
 	TestUnit enemyUnit;
+	enemyUnit.player.Index = 1;
 	enemyUnit.unit.Player = &enemyUnit.player;
 	// Enemy's player is not the mover's: mark the diplomacy so IsAllied is
 	// well defined (neither allied with the other).
@@ -93,4 +101,104 @@ TEST_CASE("Friendly pass-through: allied unit on the tile is steppable, enemy is
 	CHECK(UnitPassableAt(friendUnit.unit, {friendlyPos}) == true);
 	// An enemy unit on a tile does block.
 	CHECK(UnitPassableAt(friendUnit.unit, {enemyPos}) == false);
+}
+
+namespace
+{
+/** A live unit manager for the tests that allocate real units. */
+struct UnitManagerForTest
+{
+	CUnitManager manager;
+	UnitManagerForTest()
+	{
+		manager.Init();
+		UnitManager = &manager;
+	}
+	~UnitManagerForTest() { UnitManager = nullptr; }
+};
+
+/** A real allocated unit with a slot number, on a fresh map. */
+struct AllocatedUnit
+{
+	CPlayer player;
+	CUnit *unit = nullptr;
+
+	AllocatedUnit(int playerIndex)
+	{
+		player.Index = playerIndex;
+		unit = UnitManager->AllocUnit();
+		unit->Player = &player;
+		unit->Type = &type;
+		type.BoolFlag.resize(UnitTypeVar.GetNumberBoolFlag()); // SOLID_INDEX
+		type.TileWidth = 1;
+		type.TileHeight = 1;
+		unit->Orders.push_back(COrder::NewActionStill());
+	}
+	~AllocatedUnit() { UnitManager->ReleaseUnit(*unit); }
+
+	CUnitType type;
+	Vec2i tilePos {8, 8};
+};
+} // namespace
+
+TEST_CASE("Escape: nothing happens when the option is off")
+{
+	UnitManagerForTest units;
+	Map.Info.MapWidth = 16;
+	Map.Info.MapHeight = 16;
+	Map.Create();
+
+	AllocatedUnit a(0);
+	AllocatedUnit b(0);
+	a.unit->tilePos = {8, 8};
+	b.unit->tilePos = {8, 8};
+	Map.Field(a.unit->tilePos)->UnitCache.push_back(a.unit);
+	Map.Field(a.unit->tilePos)->UnitCache.push_back(b.unit);
+
+	CHECK(UnitEscapeSharedTile(*a.unit) == false);
+	CHECK(UnitEscapeSharedTile(*b.unit) == false);
+}
+
+TEST_CASE("Escape: only the higher-numbered unit of a shared tile steps away")
+{
+	UnitManagerForTest units;
+	Map.Info.MapWidth = 16;
+	Map.Info.MapHeight = 16;
+	Map.Create();
+
+	AllocatedUnit low(0);
+	AllocatedUnit high(0);
+	REQUIRE(UnitNumber(*low.unit) < UnitNumber(*high.unit));
+	low.unit->tilePos = {8, 8};
+	high.unit->tilePos = {8, 8};
+	Map.Field({8, 8})->UnitCache.push_back(low.unit);
+	Map.Field({8, 8})->UnitCache.push_back(high.unit);
+
+	ScopedPassThroughOn passOn;
+
+	CHECK(UnitEscapeSharedTile(*low.unit) == false);
+	CHECK(UnitEscapeSharedTile(*high.unit) == true);
+}
+
+TEST_CASE("Escape: a flyer above does not force a move")
+{
+	UnitManagerForTest units;
+	Map.Info.MapWidth = 16;
+	Map.Info.MapHeight = 16;
+	Map.Create();
+
+	AllocatedUnit walker(0);
+	walker.unit->tilePos = {8, 8};
+
+	AllocatedUnit flyer(0);
+	flyer.type.MoveType = EMovement::Fly;
+	flyer.unit->tilePos = {8, 8};
+
+	Map.Field({8, 8})->UnitCache.push_back(walker.unit);
+	Map.Field({8, 8})->UnitCache.push_back(flyer.unit);
+
+	ScopedPassThroughOn passOn;
+
+	// The land unit stays: only living land units count as sharing.
+	CHECK(UnitEscapeSharedTile(*walker.unit) == false);
 }
