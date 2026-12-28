@@ -61,7 +61,7 @@ CustomStartup = function()
         if pos[key] then shared = shared + 1 end
         pos[key] = true
       end
-      print(string.format("SIMPGAPEND cycle=%d PASS=%d/18 SHARED=%d", c, past, shared))
+      print(string.format("SIMPGAPEND cycle=%d PASS=%d/18 SHARED=%d hash=%d", c, past, shared, SyncHashValue()))
       local seen = {}
       for i = 1, 18 do
         local x, y = GetUnitVariable(ids[i], "PosX"), GetUnitVariable(ids[i], "PosY")
