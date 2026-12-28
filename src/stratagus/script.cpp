@@ -396,6 +396,16 @@ static int CclKeyWithModifiersForTest(lua_State *l)
 	return 2;
 }
 
+extern void CleanGame();
+
+// UI.Z fix 3 test hook only: the end of a game (CleanGame writes the scale preference, then the game is cleaned up).
+static int CclEndGameForTest(lua_State *l)
+{
+	CleanGame();
+	lua_pushinteger(l, static_cast<int>(Projection::CurrentWorldScale));
+	return 1;
+}
+
 // UI.Z step 2 test hook only (read-only): the tile under the pointer, and the tile in the middle of the view.
 static int CclTileAtPointerForTest(lua_State *l)
 {
@@ -3258,6 +3268,7 @@ void ScriptRegister()
 	lua_register(Lua, "SpeedKeyForTest", CclSpeedKeyForTest);
 	lua_register(Lua, "TreeInspectForTest", CclTreeInspectForTest);
 	lua_register(Lua, "ZoomForTest", CclZoomForTest);
+	lua_register(Lua, "EndGameForTest", CclEndGameForTest);
 	lua_register(Lua, "KeyWithModifiersForTest", CclKeyWithModifiersForTest);
 	lua_register(Lua, "TileAtPointerForTest", CclTileAtPointerForTest);
 	lua_register(Lua, "HoverForTest", CclHoverForTest);
