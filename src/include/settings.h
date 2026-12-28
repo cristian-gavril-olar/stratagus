@@ -226,6 +226,10 @@ ENUM_CLASS FieldOfViewTypes : uint8_t {
 **
 */
 struct Settings {
+	/// Index of this bit in UserGameSettings (see GetUserGameSetting).
+	/// The friendly pass-through option: units may walk through allied units standing or moving.
+	static constexpr unsigned UserGameSettingFriendlyPassThrough = 0;
+
 	NetGameTypes NetGameType = NetGameTypes::Unset;   /// Multiplayer or single player
 
 	//  Individual presets:

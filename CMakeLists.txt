@@ -562,6 +562,7 @@ set(stratagus_tests_SRCS
 	tests/stratagus/test_trigger.cpp
 	tests/stratagus/test_unitptr.cpp
 	tests/stratagus/test_util.cpp
+	tests/stratagus/test_sim_p.cpp
 	tests/network/test_net_lowlevel.cpp
 	tests/network/test_netconnect.cpp
 	tests/network/test_network.cpp
