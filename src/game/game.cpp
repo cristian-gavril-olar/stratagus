@@ -1107,6 +1107,7 @@ static void CleanGame_Lua()
 */
 void CleanGame()
 {
+	SaveWorldScalePreference();   // UI.Z: the scale chosen in this game is kept for the next start
 	InspectedTree.reset();   // UI.T: a tree of the last game is not shown in the next
 	EndReplayLog();
 	CleanMessages();

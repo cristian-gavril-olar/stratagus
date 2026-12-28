@@ -44,6 +44,7 @@
 #include "font.h"
 #include "interface.h"
 #include "iso_overlay.h"
+#include "script.h"
 #include "map.h"
 #include "menus.h"
 #include "minimap.h"
@@ -2084,6 +2085,24 @@ std::optional<Vec2i> InspectedTree;   // UI.T: display only
 **  UI.Z step 2: one step of the world scale (direction +1 or -1), isometric view only. With atPointer (the wheel) the map
 **  point under the pointer stays under it; otherwise (the keys) the point in the middle of the view stays in the middle.
 */
+static bool WorldScaleChanged = false;   // UI.Z step 3: the preference is written when the game ends or the menu is used
+
+/**
+**  UI.Z step 3: write the chosen world scale to the preferences (WorldScale = "1", "1.5" or "2") and save them, if the
+**  scale has been changed since. Called when the game ends and when the Menu button is used, not at every step.
+*/
+void SaveWorldScalePreference()
+{
+	if (!WorldScaleChanged || WorldScaleSetOnCommandLine) {
+		return;
+	}
+	WorldScaleChanged = false;
+	const char *name = Projection::CurrentWorldScale == Projection::WorldScale::X1 ? "1"
+	                   : Projection::CurrentWorldScale == Projection::WorldScale::X1_5 ? "1.5" : "2";
+	CclCommand(std::string("wc2.preferences.WorldScale = \"") + name + "\"");
+	SavePreferences();
+}
+
 void ZoomWorldScale(int direction, bool atPointer)
 {
 	if (Projection::CurrentViewMode != Projection::ViewMode::Iso || UI.MouseViewport == nullptr) {
@@ -2091,6 +2110,9 @@ void ZoomWorldScale(int direction, bool atPointer)
 	}
 	if (direction == 0) {
 		return;                                 // a read: no step
+	}
+	if (CursorState != CursorStates::Point) {   // placing a building, a selection box, scrolling: no switch (Opus)
+		return;
 	}
 	const int current = static_cast<int>(Projection::CurrentWorldScale);
 	const int next = std::clamp(current + (direction > 0 ? 1 : -1), 0, 2);
@@ -2101,6 +2123,7 @@ void ZoomWorldScale(int direction, bool atPointer)
 	const PixelPos centre((vp.TopLeftPos.x + vp.BottomRightPos.x) / 2, (vp.TopLeftPos.y + vp.BottomRightPos.y) / 2);
 	const PixelPos anchor = vp.ScreenToMapPixelPos(atPointer ? CursorScreenPos : centre);
 	IsoOverlay::SetWorldScale(next);
+	WorldScaleChanged = true;
 	if (atPointer) {
 		const PixelPos now = vp.ScreenToMapPixelPos(CursorScreenPos);
 		const PixelPos middle = vp.ScreenToMapPixelPos(centre);
@@ -2184,6 +2207,7 @@ void UIHandleButtonUp(unsigned button)
 			GameMenuButtonClicked = false;
 			if (ButtonAreaUnderCursor == ButtonArea::Menu) {
 				if (ButtonUnderCursor == ButtonUnderMenu || ButtonUnderCursor == ButtonUnderNetworkMenu) {
+					SaveWorldScalePreference();      // UI.Z: the menu is used, so the scale is kept
 					// FIXME: Not if, in input mode.
 					if (!IsNetworkGame()) {
 						GamePaused = true;

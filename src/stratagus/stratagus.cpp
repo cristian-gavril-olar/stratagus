@@ -519,6 +519,7 @@ static void RedirectOutput()
 
 /// The -U argument, if given.
 static std::string WorldScaleFromCommandLine;
+bool WorldScaleSetOnCommandLine = false;   // UI.Z: -U given: the scale preference is not written
 
 void ParseCommandLine(int argc, char **argv, Parameters &parameters)
 {
@@ -668,6 +669,7 @@ void ParseCommandLine(int argc, char **argv, Parameters &parameters)
 					exit(-1);
 				}
 				WorldScaleFromCommandLine = optarg; // applied once the picture's size is known
+				WorldScaleSetOnCommandLine = true;
 				continue;
 			}
 			case 'W':

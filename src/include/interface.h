@@ -364,6 +364,9 @@ std::string GameSpeedFactor();
 extern std::optional<Vec2i> InspectedTree;
 /// UI.Z step 2: one world scale step; atPointer (wheel): the point under the pointer stays; otherwise the middle stays.
 void ZoomWorldScale(int direction, bool atPointer);
+/// UI.Z step 3: write the world scale preference and save, if it changed (game end, Menu button).
+void SaveWorldScalePreference();
+extern bool WorldScaleSetOnCommandLine;
 
 //
 // Chaos pur.
