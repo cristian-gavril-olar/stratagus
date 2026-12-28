@@ -84,7 +84,6 @@ struct TerrainDeclaration {
 	PixelPos Offset;
 };
 std::map<std::string, TerrainDeclaration> TerrainDeclarations;
-std::map<std::string, Terrain> Terrains; ///< by file path; Sprite is null for a missing file
 std::vector<std::shared_ptr<CPlayerColorGraphic>> TerrainGraphics;   // all scales: kept while the game runs
 
 std::string Normalized(const std::string &path)
@@ -319,6 +318,9 @@ void Remove(const CGraphic *classic)
 	for (auto &table : VariantsByScale) {
 		table.erase(classic);
 	}
+	// the record too: a freed graphic's address must not be filled again at another scale (Opus)
+	Requests.erase(std::remove_if(Requests.begin(), Requests.end(), [classic](const LoadRequest &r) { return r.Classic == classic; }),
+	               Requests.end());
 }
 
 const Variant *Find(const CGraphic *classic)
