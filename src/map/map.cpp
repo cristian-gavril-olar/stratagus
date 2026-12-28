@@ -641,7 +641,7 @@ void CMap::RegenerateForestTile(const Vec2i &pos)
 		topMf.setTileIndex(Map.Tileset, Map.Tileset.getDefaultWoodTileIndex(), 0, mf.getElevation());
 		topMf.setGraphicTile(Map.Tileset.getTopOneTreeTile());
 		topMf.playerInfo.SeenTile = topMf.getGraphicTile();
-		topMf.Value = 100; // TODO: Should be DefaultResourceAmounts[WoodCost] once all games are migrated
+		topMf.Value = 100 * NewGameWoodFactor; // TODO: Should be DefaultResourceAmounts[WoodCost] once all games are migrated
 		topMf.setFlag(MapFieldForest | MapFieldUnpassable);
 		UI.Minimap.UpdateSeenXY(pos + offset);
 		UI.Minimap.UpdateXY(pos + offset);
@@ -650,7 +650,7 @@ void CMap::RegenerateForestTile(const Vec2i &pos)
 		mf.setTileIndex(Map.Tileset, Map.Tileset.getDefaultWoodTileIndex(), 0, mf.getElevation());
 		mf.setGraphicTile(Map.Tileset.getBottomOneTreeTile());
 		mf.playerInfo.SeenTile = mf.getGraphicTile();
-		mf.Value = 100; // TODO: Should be DefaultResourceAmounts[WoodCost] once all games are migrated
+		mf.Value = 100 * NewGameWoodFactor; // TODO: Should be DefaultResourceAmounts[WoodCost] once all games are migrated
 		mf.setFlag(MapFieldForest | MapFieldUnpassable);
 		UI.Minimap.UpdateSeenXY(pos);
 		UI.Minimap.UpdateXY(pos);

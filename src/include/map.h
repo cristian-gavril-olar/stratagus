@@ -118,6 +118,10 @@ class CUnitType;
 /**
 **  Get info about a map.
 */
+/// H1.7: resource factors for a new game (game.cpp); regrown trees use the wood factor.
+extern int NewGameWoodFactor;
+extern int NewGameGoldFactor;
+
 class CMapInfo
 {
 public:

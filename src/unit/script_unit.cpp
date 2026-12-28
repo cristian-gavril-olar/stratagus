@@ -915,6 +915,27 @@ static int CclDamageUnit(lua_State *l)
 **
 **  @param l  Lua state.
 */
+/// H1.7: SetNewGameResourceFactors{wood = 3, gold = 2}: factors for a new game only (never for a load).
+static int CclSetNewGameResourceFactors(lua_State *l)
+{
+	LuaCheckArgs(l, 1);
+	if (!lua_istable(l, 1)) {
+		LuaError(l, "SetNewGameResourceFactors: a table with wood and gold is expected");
+	}
+	lua_getfield(l, 1, "wood");
+	const int wood = lua_isnil(l, -1) ? 1 : LuaToNumber(l, -1);
+	lua_pop(l, 1);
+	lua_getfield(l, 1, "gold");
+	const int gold = lua_isnil(l, -1) ? 1 : LuaToNumber(l, -1);
+	lua_pop(l, 1);
+	if (wood < 1 || gold < 1) {
+		LuaError(l, "SetNewGameResourceFactors: factors must be at least 1");
+	}
+	NewGameWoodFactor = wood;
+	NewGameGoldFactor = gold;
+	return 0;
+}
+
 static int CclSetResourcesHeld(lua_State *l)
 {
 	LuaCheckArgs(l, 2);
@@ -1747,6 +1768,7 @@ void UnitCclRegister()
 	lua_register(Lua, "TransformUnit", CclTransformUnit);
 	lua_register(Lua, "DamageUnit", CclDamageUnit);
 	lua_register(Lua, "SetResourcesHeld", CclSetResourcesHeld);
+	lua_register(Lua, "SetNewGameResourceFactors", CclSetNewGameResourceFactors);
 	lua_register(Lua, "SetTeleportDestination", CclSetTeleportDestination);
 	lua_register(Lua, "OrderUnit", CclOrderUnit);
 	lua_register(Lua, "UnitActionIndex", CclUnitActionIndex);

@@ -791,6 +791,32 @@ static bool has_any_extension(fs::path filename, std::initializer_list<fs::path>
 **
 **  @todo FIXME: use in this function InitModules / LoadModules!!!
 */
+// H1.7: resource factors for a new game, set from Lua by SetNewGameResourceFactors (script_unit.cpp).
+// A loaded game never gets them: CreateGame returns at its top for a save.
+int NewGameWoodFactor = 1;
+int NewGameGoldFactor = 1;
+
+static void ApplyNewGameResourceFactors()
+{
+	if (NewGameWoodFactor == 1 && NewGameGoldFactor == 1) {
+		return;
+	}
+	const unsigned int fields = Map.Info.MapWidth * Map.Info.MapHeight;
+	for (unsigned int i = 0; i < fields; ++i) {
+		CMapField &mf = *Map.Field(i);
+		if (mf.isFlag(MapFieldForest)) {
+			mf.Value *= NewGameWoodFactor;
+		}
+	}
+	for (CUnit *unit : UnitManager->GetUnits()) {
+		if (unit->Player && unit->Player->Index == PlayerNumNeutral && unit->Type->GivesResource == GoldCost) {
+			unit->ResourcesHeld *= NewGameGoldFactor;
+			unit->Variable[GIVERESOURCE_INDEX].Value = unit->ResourcesHeld;
+			unit->Variable[GIVERESOURCE_INDEX].Max = unit->ResourcesHeld;
+		}
+	}
+}
+
 void CreateGame(const fs::path &filename, CMap *map)
 {
 	if (SaveGameLoading) {
@@ -883,6 +909,7 @@ void CreateGame(const fs::path &filename, CMap *map)
 		//
 		InitUnitTypes(1);
 		LoadMap(filename, *map);
+		ApplyNewGameResourceFactors();
 		ApplyUpgrades();
 	}
 	CclCommand("if (MapLoaded ~= nil) then MapLoaded() end");
