@@ -16,6 +16,7 @@
 
 #include "projection.h"
 
+#include <cmath>
 #include <string>
 
 #include <string>
@@ -189,6 +190,13 @@ int FootprintOrder(const Footprint &a, const Footprint &b)
 		return 1;
 	}
 	return 0;
+}
+
+ScreenPixel BurningFireTopLeft(ScreenPixel footCentre, int tileWidth, WorldScale scale, int spriteW, int spriteH)
+{
+	const int lift = static_cast<int>(std::lround(BurningFireLiftK * tileWidth * DiamondHeight(scale) / 2.0F));
+	const int footY = footCentre.y - lift;
+	return ScreenPixel{footCentre.x - spriteW / 2, footY - spriteH};
 }
 
 }

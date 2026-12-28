@@ -525,6 +525,22 @@ void MissileType::DrawMissileType(int frame, const PixelPos &pos, CGraphic *pict
 	}
 }
 
+/// ENG.F: the building whose burning fire this missile is, or nullptr. Only a fire of one of the burning-building frames
+/// whose source is a building that is not destroyed. Anything else keeps the old drawing.
+static const CUnit *BurningFireBuilding(const Missile &missile)
+{
+	const CUnit *source = missile.SourceUnit;
+	if (source == nullptr || source->Destroyed || !source->Type->Building) {
+		return nullptr;
+	}
+	for (const BurningBuildingFrame &frame : BurningBuildingFrames) {
+		if (frame.Missile == missile.Type) {
+			return source;
+		}
+	}
+	return nullptr;
+}
+
 /**
 **  Draw missile.
 */
@@ -564,9 +580,19 @@ void Missile::DrawMissile(const CViewport &vp) const
 				}
 				const PixelSize size = variant != nullptr ? variant->Size : this->Type->size;
 				const PixelPos offset = variant != nullptr ? variant->Offset : PixelPos(0, 0);
-				const PixelPos centre = vp.MapToScreenPixelPos(this->position + this->Type->size / 2);
-				this->Type->DrawMissileType(frame, centre - PixelDiff(size.x / 2, size.y / 2) + offset,
-				                            variant != nullptr ? variant->Sprite.get() : nullptr);
+				CGraphic *sprite = variant != nullptr ? variant->Sprite.get() : nullptr;
+				if (const CUnit *building = BurningFireBuilding(*this)) {
+					// ENG.F: the flames stand on the roof of their building; only the drawing moves, the position does not
+					const Projection::Footprint foot = IsoFootprint(*building);
+					const PixelPos mid = vp.MapToScreenPixelPos(PixelPos((foot.x0 + foot.x1) / 2, (foot.y0 + foot.y1) / 2));
+					const int tileWidth = (foot.x1 - foot.x0) / PixelTileSize.x;
+					const Projection::ScreenPixel topLeft = Projection::BurningFireTopLeft(
+						Projection::ScreenPixel{mid.x, mid.y}, tileWidth, Projection::CurrentWorldScale, size.x, size.y);
+					this->Type->DrawMissileType(frame, PixelPos(topLeft.x + offset.x, topLeft.y + offset.y), sprite);
+				} else {
+					const PixelPos centre = vp.MapToScreenPixelPos(this->position + this->Type->size / 2);
+					this->Type->DrawMissileType(frame, centre - PixelDiff(size.x / 2, size.y / 2) + offset, sprite);
+				}
 			}
 			break;
 	}

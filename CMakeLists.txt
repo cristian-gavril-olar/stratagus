@@ -553,6 +553,7 @@ set(stratagus_tests_SRCS
 	tests/stratagus/test_missile_fire.cpp
 	tests/stratagus/test_resource_cleanup.cpp
 	tests/stratagus/test_select_area.cpp
+	tests/stratagus/test_burning_fire.cpp
 	tests/stratagus/test_draw_list.cpp
 	tests/stratagus/test_panel_layout.cpp
 	tests/stratagus/test_iso_ground.cpp

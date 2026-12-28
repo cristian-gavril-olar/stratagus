@@ -297,4 +297,13 @@ MapPixel ClampCameraOrigin(MapPixel origin, MapPixel half, MapPixel mapSize);
 /// Iso: floor division by TilePixels, so negative coordinates land in the tile below/left of 0.
 int TileOfMap(ViewMode mode, int mapCoord);
 
+/// Burning-building fire (iso only, ENG.F): the flames' foot stands on the roof of the building. LIFT is the height of
+/// the roof above the footprint centre: BurningFireLiftK * tile width * half a diamond (H / 2). H already carries the
+/// world scale (32, 48, 64), so there is no second factor. One value for all buildings.
+inline constexpr float BurningFireLiftK = 0.9F;
+
+/// Top-left corner of a burning-building fire sprite of size spriteW x spriteH. The horizontal middle of the sprite is
+/// at footCentre.x and its bottom edge is at footCentre.y - LIFT, so big and small fire stand at the same place.
+ScreenPixel BurningFireTopLeft(ScreenPixel footCentre, int tileWidth, WorldScale scale, int spriteW, int spriteH);
+
 }
