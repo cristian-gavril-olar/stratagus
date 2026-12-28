@@ -1083,6 +1083,56 @@ static void UnitInXY(CUnit &unit, const Vec2i &pos)
 **
 */
 /**
+**  Steps this unit out of a tile it shares with another unit.
+**
+**  Called when a standing unit would wait on a tile another unit also
+**  uses. Searches outward from the unit in a fixed ring order and moves
+**  to the first free tile, so every machine picks the same tile.
+**
+**  @return  True when an escape move was ordered.
+*/
+bool UnitEscapeSharedTile(CUnit &unit)
+{
+	if (unit.Removed || unit.Type->Building) {
+		return false;
+	}
+	// Only when the unit actually shares its tile with another unit.
+	bool shared = false;
+	for (const CUnit *const other : Map.Field(unit.tilePos)->UnitCache) {
+		if (other != &unit) {
+			shared = true;
+			break;
+		}
+	}
+	if (shared == false) {
+		return false;
+	}
+	// Nearest free tile first, ties in fixed reading order.
+	for (int radius = 1; radius <= 8; ++radius) {
+		for (int dy = -radius; dy <= radius; ++dy) {
+			for (int dx = -radius; dx <= radius; ++dx) {
+				if (std::max(std::abs(dx), std::abs(dy)) != radius) {
+					continue;
+				}
+				const Vec2i pos(unit.tilePos.x + dx, unit.tilePos.y + dy);
+				if (Map.Info.IsPointOnMap(pos) == false) {
+					continue;
+				}
+				if (Map.Field(pos)->UnitCache.empty() == false) {
+					continue;
+				}
+				if (UnitCanBeAt(unit, pos) == false) {
+					continue;
+				}
+				CommandMove(unit, pos, EFlushMode::On);
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+/**
 **  Can the mover walk over the tile of the obstacle (friendly pass-through).
 **
 **  True only for living land units the mover is allied with both ways.

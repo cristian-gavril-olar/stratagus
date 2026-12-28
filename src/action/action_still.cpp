@@ -448,6 +448,11 @@ void COrder_Still::Execute(CUnit &unit) /* override */
 	// sleep some time before trying again for automatic actions
 	this->Sleep = CYCLES_PER_SECOND / 2;
 
+	// A unit waiting on a tile another unit also uses (a pass-through
+	// remnant) steps aside once, deterministically, before standing.
+	if (UnitEscapeSharedTile(unit)) {
+		return;
+	}
 	if (this->Action == UnitAction::StandGround || unit.Removed || unit.CanMove() == false) {
 		if (!unit.Type->CanCastSpell.empty()) {
 			this->AutoCastStand(unit);
