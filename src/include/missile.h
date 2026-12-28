@@ -633,6 +633,9 @@ extern void InitMissiles();
 /// Clean missiles
 extern void CleanMissiles();
 
+/// R9.4: the building whose burning fire this missile is, or nullptr (missile.cpp).
+extern const CUnit *BurningFireBuilding(const Missile &missile);
+
 extern bool IsBurningBuildingFramesValid();
 
 extern void FreeBurningBuildingFrames();

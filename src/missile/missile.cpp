@@ -546,7 +546,7 @@ static Projection::ScreenPixel BurningFireFoot(const CUnit &building, const CVie
 
 /// ENG.F: the building whose burning fire this missile is, or nullptr. Only a fire of one of the burning-building frames
 /// whose source is a building that is not destroyed. Anything else keeps the old drawing.
-static const CUnit *BurningFireBuilding(const Missile &missile)
+const CUnit *BurningFireBuilding(const Missile &missile)
 {
 	const CUnit *source = missile.SourceUnit;
 	if (source == nullptr || source->Destroyed || !source->Type->Building) {

@@ -52,6 +52,8 @@
 #include "editor.h"
 
 #include <cstdlib>
+#include <unordered_map>
+#include <unordered_set>
 
 bool CViewport::ShowGrid = false;
 bool CViewport::ShowAStarPassability = false;
@@ -852,7 +854,39 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 	{
 		// Now we need to sort units, missiles, particles by draw level and draw them
 		std::vector<WorldItem> unittable = WorldItems(*this, FindAndSortUnits(*this));
-		const std::vector<Missile *> missiletable = FindAndSortMissiles(*this);
+		std::vector<Missile *> missiletable = FindAndSortMissiles(*this);
+		// R9.4: a burning fire is drawn right after its building (the building's own place in the order), so that a
+		// building in front covers it. A fire whose building is not in this frame stays in the missile order as before.
+		std::unordered_map<const CUnit *, std::vector<Missile *>> buildingFires;
+		if (Projection::CurrentViewMode == Projection::ViewMode::Iso) {
+			std::unordered_set<const CUnit *> inFrame;
+			for (const WorldItem &item : unittable) {
+				if (item.Unit != nullptr) {
+					inFrame.insert(item.Unit);
+				}
+			}
+			std::vector<Missile *> rest;
+			for (Missile *missile : missiletable) {
+				const CUnit *building = BurningFireBuilding(*missile);
+				if (building != nullptr && inFrame.count(building) != 0) {
+					buildingFires[building].push_back(missile);
+				} else {
+					rest.push_back(missile);
+				}
+			}
+			missiletable.swap(rest);
+		}
+		const auto drawWorld = [&](const WorldItem &item) {
+			DrawWorldItem(*this, item);
+			if (item.Unit != nullptr) {
+				const auto found = buildingFires.find(item.Unit);
+				if (found != buildingFires.end()) {
+					for (Missile *fire : found->second) {
+						fire->DrawMissile(*this);
+					}
+				}
+			}
+		};
 		const std::vector<CParticle *> particletable = ParticleManager.prepareToDraw(*this);
 
 		// selection markings lie on the ground: all of them before the first picture
@@ -886,7 +920,7 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 				}
 			} else if (j == nmissiles) {
 				if (unittable[i].Level < particletable[k]->getDrawLevel()) {
-					DrawWorldItem(*this, unittable[i]);
+					drawWorld(unittable[i]);
 					++i;
 				} else {
 					particletable[k]->draw();
@@ -894,7 +928,7 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 				}
 			} else if (k == nparticles) {
 				if (unittable[i].Level < missiletable[j]->Type->DrawLevel) {
-					DrawWorldItem(*this, unittable[i]);
+					drawWorld(unittable[i]);
 					++i;
 				} else {
 					missiletable[j]->DrawMissile(*this);
@@ -906,7 +940,7 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 			} else {
 				if (unittable[i].Level <= missiletable[j]->Type->DrawLevel) {
 					if (unittable[i].Level < particletable[k]->getDrawLevel()) {
-						DrawWorldItem(*this, unittable[i]);
+						drawWorld(unittable[i]);
 						++i;
 					} else {
 						particletable[k]->draw();
@@ -927,7 +961,7 @@ void CViewport::Draw(const fieldHighlightChecker highlightChecker /* = nullptr *
 			}
 		}
 		for (; i < nunits; ++i) {
-			DrawWorldItem(*this, unittable[i]);
+			drawWorld(unittable[i]);
 		}
 		for (; j < nmissiles; ++j) {
 			missiletable[j]->DrawMissile(*this);
