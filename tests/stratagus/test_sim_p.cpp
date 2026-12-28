@@ -123,7 +123,8 @@ struct AllocatedUnit
 	CPlayer player;
 	CUnit *unit = nullptr;
 
-	AllocatedUnit(int playerIndex)
+	AllocatedUnit() : AllocatedUnit(0) {}
+	explicit AllocatedUnit(int playerIndex)
 	{
 		player.Index = playerIndex;
 		unit = UnitManager->AllocUnit();
@@ -210,4 +211,81 @@ TEST_CASE("Escape: a flyer above does not force a move")
 
 	// The land unit stays: only living land units count as sharing.
 	CHECK(UnitEscapeSharedTile(*walker.unit) == false);
+}
+
+TEST_CASE("Escape: an isolated unit never jumps over obstacles")
+{
+	UnitManagerForTest units;
+	Map.Info.MapWidth = 16;
+	Map.Info.MapHeight = 16;
+	Map.Create();
+
+	// A friendly unit shares the mover's tile (lower number, so the mover
+	// is the one that must step away).
+	AllocatedUnit partner(0);
+	partner.unit->tilePos = {8, 8};
+	Map.Field({8, 8})->UnitCache.push_back(partner.unit);
+
+	AllocatedUnit mover(0);
+	mover.unit->tilePos = {8, 8};
+	Map.Field({8, 8})->UnitCache.push_back(mover.unit);
+
+	AllocatedUnit enemies[8];
+	int k = 0;
+	for (int dy = -1; dy <= 1; ++dy) {
+		for (int dx = -1; dx <= 1; ++dx) {
+			if (dx == 0 && dy == 0) {
+				continue;
+			}
+			AllocatedUnit &e = enemies[k++];
+			e.player.Index = 1; // enemies block even with the option on
+			e.unit->tilePos = {8 + dx, 8 + dy};
+			Map.Field(e.unit->tilePos)->UnitCache.push_back(e.unit);
+		}
+	}
+
+	ScopedPassThroughOn passOn;
+
+	// No legal adjacent step: the unit waits, it does not jump to the
+	// free tile two steps away.
+	CHECK(UnitEscapeSharedTile(*mover.unit) == false);
+	CHECK(mover.unit->tilePos == Vec2i(8, 8));
+}
+
+TEST_CASE("Escape: no corner cutting between two blocked tiles")
+{
+	UnitManagerForTest units;
+	Map.Info.MapWidth = 16;
+	Map.Info.MapHeight = 16;
+	Map.Create();
+
+	// A friendly unit shares the mover's tile; the mover must step away.
+	AllocatedUnit partner(0);
+	partner.unit->tilePos = {8, 8};
+	Map.Field({8, 8})->UnitCache.push_back(partner.unit);
+
+	AllocatedUnit mover(0);
+	mover.unit->tilePos = {8, 8};
+	Map.Field({8, 8})->UnitCache.push_back(mover.unit);
+
+	// Every neighbour blocks except the north-west diagonal, which is free
+	// but only reachable by cutting the corner between north and west.
+	AllocatedUnit enemies[8];
+	int k = 0;
+	for (int dy = -1; dy <= 1; ++dy) {
+		for (int dx = -1; dx <= 1; ++dx) {
+			if ((dx == 0 && dy == 0) || (dx == -1 && dy == -1)) {
+				continue;
+			}
+			AllocatedUnit &e = enemies[k++];
+			e.player.Index = 1;
+			e.unit->tilePos = {8 + dx, 8 + dy};
+			Map.Field(e.unit->tilePos)->UnitCache.push_back(e.unit);
+		}
+	}
+
+	ScopedPassThroughOn passOn;
+
+	CHECK(UnitEscapeSharedTile(*mover.unit) == false);
+	CHECK(mover.unit->tilePos == Vec2i(8, 8));
 }

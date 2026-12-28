@@ -1085,11 +1085,14 @@ static void UnitInXY(CUnit &unit, const Vec2i &pos)
 /**
 **  Steps this unit out of a tile it shares with another unit.
 **
-**  Called when a standing unit would wait on a tile another unit also
-**  uses. Searches outward from the unit in a fixed ring order and moves
-**  to the first free tile, so every machine picks the same tile.
+**  Called when a standing, striking or gathering unit waits on a tile
+**  another unit also uses. Takes one adjacent step, in a fixed reading
+**  order, to a tile it could also reach by walking (a diagonal step only
+**  when both of its orthogonal neighbours are enterable, so no corner is
+**  cut); every machine picks the same tile. With no legal adjacent step
+**  the unit stays and waits.
 **
-**  @return  True when an escape move was ordered.
+**  @return  True when the unit stepped aside.
 */
 bool UnitEscapeSharedTile(CUnit &unit)
 {
@@ -1140,27 +1143,40 @@ bool UnitEscapeSharedTile(CUnit &unit)
 	if (UnitNumber(unit) != highestCandidate) {
 		return false;
 	}
-	// Nearest free tile first, ties in fixed reading order. The unit steps
-	// out at once; its current order and every waiting order are untouched.
-	for (int radius = 1; radius <= 8; ++radius) {
-		for (int dy = -radius; dy <= radius; ++dy) {
-			for (int dx = -radius; dx <= radius; ++dx) {
-				if (std::max(std::abs(dx), std::abs(dy)) != radius) {
-					continue;
-				}
-				const Vec2i pos(unit.tilePos.x + dx, unit.tilePos.y + dy);
-				if (Map.Info.IsPointOnMap(pos) == false) {
-					continue;
-				}
-				if (Map.Field(pos)->UnitCache.empty() == false) {
-					continue;
-				}
-				if (UnitCanBeAt(unit, pos) == false) {
-					continue;
-				}
-				unit.MoveToXY(pos);
-				return true;
+	// One adjacent step, in fixed reading order, never across an obstacle:
+	// the step must be enterable in the normal sense, and a diagonal step
+	// additionally requires both of its orthogonal neighbours to be
+	// enterable, so no corner is cut between two blocked tiles. With no
+	// legal adjacent step the unit waits; it never jumps.
+	for (int dy = -1; dy <= 1; ++dy) {
+		for (int dx = -1; dx <= 1; ++dx) {
+			if (dx == 0 && dy == 0) {
+				continue;
 			}
+			const Vec2i pos(unit.tilePos.x + dx, unit.tilePos.y + dy);
+			if (Map.Info.IsPointOnMap(pos) == false) {
+				continue;
+			}
+			if (Map.Field(pos)->UnitCache.empty() == false) {
+				continue;
+			}
+			if (UnitCanBeAt(unit, pos) == false) {
+				continue;
+			}
+			if (dx != 0 && dy != 0) {
+				const Vec2i side1(unit.tilePos.x + dx, unit.tilePos.y);
+				const Vec2i side2(unit.tilePos.x, unit.tilePos.y + dy);
+				if (Map.Field(side1)->UnitCache.empty() == false
+					|| Map.Field(side2)->UnitCache.empty() == false
+					|| UnitCanBeAt(unit, side1) == false
+					|| UnitCanBeAt(unit, side2) == false) {
+					continue;
+				}
+			}
+			// One step like one step of a move; the current order and every
+			// waiting order are untouched.
+			unit.MoveToXY(pos);
+			return true;
 		}
 	}
 	return false;

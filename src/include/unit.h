@@ -113,9 +113,9 @@ extern void SelectedUnitChanged();
 /// (living land unit, mutually allied; see the friendly pass-through option).
 extern bool CanUnitPassThrough(const CUnit &mover, const CUnit &obstacle);
 
-/// Steps this unit out of a tile it shares with another unit, once, to the
-/// nearest free tile (deterministic ring search). Returns true when the
-/// unit was told to move.
+/// Steps this unit out of a tile it shares with another unit: one adjacent
+/// step to a walking-reachable tile (fixed order, no corner cutting); with
+/// no legal step the unit waits. Returns true when the unit stepped.
 extern bool UnitEscapeSharedTile(CUnit &unit);
 
 /// Returns the map distance between to unittype as locations
