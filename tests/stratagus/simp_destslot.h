@@ -123,22 +123,38 @@ namespace detail {
 /// Bounded deterministic flood (8-way, no corner cutting) from `from`.
 /// Returns the route length to every reachable cell inside the bounds window,
 /// capped at `maxVisited` visited cells. Fixed neighbour order keeps it
-/// deterministic.
-inline std::vector<int> FloodRoutes(const MapSnapshot &map, const Pos &from, const Pos &boundsMin,
-									const Pos &boundsMax, int maxVisited = 256)
+/// deterministic. The distance array covers ONLY the window (no full-map
+/// initialization), so the cost is proportional to the searched area.
+struct FloodField {
+	Pos min{0, 0};
+	int stride = 0;
+	std::vector<int> dist;
+
+	int At(const Pos &p) const
+	{
+		assert(p.x >= min.x && p.y >= min.y);
+		return dist[static_cast<size_t>(p.y - min.y) * stride + (p.x - min.x)];
+	}
+};
+
+inline FloodField FloodRoutes(const MapSnapshot &map, const Pos &from, const Pos &boundsMin,
+								const Pos &boundsMax, int maxVisited = 256)
 {
-	std::vector<int> dist(static_cast<size_t>(map.width) * map.height, -1);
+	FloodField field;
+	field.min = boundsMin;
+	field.stride = boundsMax.x - boundsMin.x + 1;
+	field.dist.assign(static_cast<size_t>(field.stride) * (boundsMax.y - boundsMin.y + 1), -1);
 	if (!map.Walkable(from)) {
-		return dist;
+		return field;
 	}
 	std::vector<Pos> queue;
 	queue.reserve(64);
-	dist[static_cast<size_t>(from.y) * map.width + from.x] = 0;
+	field.dist[static_cast<size_t>(from.y - boundsMin.y) * field.stride + (from.x - boundsMin.x)] = 0;
 	queue.push_back(from);
 	int visited = 1;
 	for (size_t head = 0; head < queue.size() && visited < maxVisited; ++head) {
 		const Pos cur = queue[head];
-		const int curDist = dist[static_cast<size_t>(cur.y) * map.width + cur.x];
+		const int curDist = field.At(cur);
 		// Fixed 8-neighbour order: y then x, diagonals last.
 		static const int offsets[8][2] = {{0, -1}, {0, 1}, {-1, 0}, {1, 0}, {-1, -1}, {-1, 1}, {1, -1}, {1, 1}};
 		for (const auto &off : offsets) {
@@ -146,8 +162,8 @@ inline std::vector<int> FloodRoutes(const MapSnapshot &map, const Pos &from, con
 			if (next.x < boundsMin.x || next.x > boundsMax.x || next.y < boundsMin.y || next.y > boundsMax.y) {
 				continue;
 			}
-			const size_t idx = static_cast<size_t>(next.y) * map.width + next.x;
-			if (dist[idx] != -1 || !map.Walkable(next)) {
+			const size_t idx = static_cast<size_t>(next.y - field.min.y) * field.stride + (next.x - field.min.x);
+			if (field.dist[idx] != -1 || !map.Walkable(next)) {
 				continue;
 			}
 			const bool diagonal = off[0] != 0 && off[1] != 0;
@@ -157,14 +173,14 @@ inline std::vector<int> FloodRoutes(const MapSnapshot &map, const Pos &from, con
 					continue;
 				}
 			}
-			dist[idx] = curDist + 1;
+			field.dist[idx] = curDist + 1;
 			queue.push_back(next);
 			if (++visited >= maxVisited) {
 				break;
 			}
 		}
 	}
-	return dist;
+	return field;
 }
 
 /// All cells with 1 <= Chebyshev(goal, cell) <= 3, sorted by y then x. The
@@ -201,7 +217,9 @@ inline std::vector<Pos> RingCells(const MapSnapshot &map, const Pos &goal)
 /// Order of decisions (all deterministic):
 ///  1. Retain valid reservations in UnitNumber order. A reservation is valid
 ///     when it is in bounds, Settleable, within Chebyshev 3 of that claimant's
-///     goal, and not claimed by an earlier claimant in this pass.
+///     goal, reachable from the claimant by a bounded legal route (a blocked
+///     reservation - behind a wall or enemy, or beyond the bounded search -
+///     is dropped), and not claimed by an earlier claimant in this pass.
 ///  2. Exact pass: claimants without a slot, in UnitNumber order, take their
 ///     exact goal if it is free.
 ///  3. Ring pass: the remainder, still in UnitNumber order, take the best
@@ -228,6 +246,24 @@ inline std::vector<Assignment> AssignDestinationSlots(const MapSnapshot &map,
 	// processing order position.
 	std::vector<std::optional<Pos>> claimed(claimants.size());
 
+	// One bounded flood per claimant, on demand: the window is the claimant's
+	// position plus the goal's Chebyshev-4 box, clamped to the map. It is
+	// shared by the reservation-reachability check and the ring pass, so each
+	// claimant is flooded at most once per pass.
+	std::vector<detail::FloodField> fields(claimants.size());
+	std::vector<char> flooded(claimants.size(), 0);
+	auto ensureFlood = [&](size_t i) {
+		if (!flooded[i]) {
+			const Claimant &c = claimants[i];
+			const Pos windowMin{std::min(c.pos.x, c.goal.x - 4), std::min(c.pos.y, c.goal.y - 4)};
+			const Pos windowMax{std::max(c.pos.x, c.goal.x + 4), std::max(c.pos.y, c.goal.y + 4)};
+			const Pos boundsMin{std::max(0, windowMin.x), std::max(0, windowMin.y)};
+			const Pos boundsMax{std::min(map.width - 1, windowMax.x), std::min(map.height - 1, windowMax.y)};
+			fields[i] = detail::FloodRoutes(map, c.pos, boundsMin, boundsMax);
+			flooded[i] = 1;
+		}
+	};
+
 	// 1. Retain valid reservations, UnitNumber order.
 	for (size_t oi = 0; oi < order.size(); ++oi) {
 		const size_t i = order[oi];
@@ -240,6 +276,13 @@ inline std::vector<Assignment> AssignDestinationSlots(const MapSnapshot &map,
 			continue;
 		}
 		if (Chebyshev(p, c.goal) > 3) {
+			continue;
+		}
+		// A blocked reservation is never retained: the cell must be reachable
+		// by a bounded legal route from the claimant (pos == reservation has
+		// route 0). The unit falls through to the exact and ring passes.
+		ensureFlood(i);
+		if (fields[i].At(p) == -1) {
 			continue;
 		}
 		bool taken = false;
@@ -285,12 +328,8 @@ inline std::vector<Assignment> AssignDestinationSlots(const MapSnapshot &map,
 			continue;
 		}
 		const Claimant &c = claimants[i];
-		// Bounded window: the goal neighbourhood plus the claimant position.
-		const Pos windowMin{std::min(c.pos.x, c.goal.x - 4), std::min(c.pos.y, c.goal.y - 4)};
-		const Pos windowMax{std::max(c.pos.x, c.goal.x + 4), std::max(c.pos.y, c.goal.y + 4)};
-		const Pos boundsMin{std::max(0, windowMin.x), std::max(0, windowMin.y)};
-		const Pos boundsMax{std::min(map.width - 1, windowMax.x), std::min(map.height - 1, windowMax.y)};
-		const std::vector<int> dist = detail::FloodRoutes(map, c.pos, boundsMin, boundsMax);
+		ensureFlood(i);
+		const detail::FloodField &dist = fields[i];
 		const std::vector<Pos> rings = detail::RingCells(map, c.goal);
 		std::optional<Pos> best;
 		int bestRoute = -1;
@@ -309,7 +348,7 @@ inline std::vector<Assignment> AssignDestinationSlots(const MapSnapshot &map,
 			if (taken) {
 				continue;
 			}
-			const int route = dist[static_cast<size_t>(p.y) * map.width + p.x];
+			const int route = dist.At(p);
 			if (route == -1) {
 				continue; // no legal local route
 			}

@@ -309,14 +309,14 @@ TEST_CASE("diagonal steps never cut corners in the bounded flood")
 	MapSnapshot blocked = MakeMap(64, 64, {{Pos{30, 20}, wall}});
 	const Pos boundsMin{26, 16};
 	const Pos boundsMax{34, 24};
-	const std::vector<int> blockedDist = simp::detail::FloodRoutes(blocked, Pos{30, 21}, boundsMin, boundsMax);
-	CHECK(blockedDist[static_cast<size_t>(20) * 64 + 29] == 2);
-	CHECK(blockedDist[static_cast<size_t>(19) * 64 + 29] == 3);
+	const simp::detail::FloodField blockedDist = simp::detail::FloodRoutes(blocked, Pos{30, 21}, boundsMin, boundsMax);
+	CHECK(blockedDist.At(Pos{29, 20}) == 2);
+	CHECK(blockedDist.At(Pos{29, 19}) == 3);
 
 	MapSnapshot open = MakeMap(64, 64);
-	const std::vector<int> openDist = simp::detail::FloodRoutes(open, Pos{30, 21}, boundsMin, boundsMax);
-	CHECK(openDist[static_cast<size_t>(20) * 64 + 29] == 1);
-	CHECK(openDist[static_cast<size_t>(19) * 64 + 29] == 2);
+	const simp::detail::FloodField openDist = simp::detail::FloodRoutes(open, Pos{30, 21}, boundsMin, boundsMax);
+	CHECK(openDist.At(Pos{29, 20}) == 1);
+	CHECK(openDist.At(Pos{29, 19}) == 2);
 }
 
 TEST_CASE("a jammed claimant keeps the exact goal; a fully unreachable claimant stays unassigned")
@@ -364,3 +364,68 @@ TEST_CASE("a jammed claimant keeps the exact goal; a fully unreachable claimant 
 }
 
 #include <random>
+
+TEST_CASE("a reservation behind a wall is dropped, not retained")
+{
+	const Pos goal{30, 20};
+	// Wall the whole goal column x=30 around the click: the reserved cell
+	// (31,20) is settleable but has no legal route from the claimant column.
+	simp::Cell wall;
+	wall.passable = false;
+	std::vector<std::pair<Pos, simp::Cell>> overrides;
+	for (int y = 16; y <= 24; ++y) {
+		overrides.emplace_back(Pos{goal.x, y}, wall);
+	}
+	MapSnapshot map = MakeMap(64, 64, overrides);
+	std::vector<Claimant> claimants = Group18(goal);
+	const Pos reserved{goal.x + 1, goal.y};
+	claimants[4].reservation = reserved;
+
+	const std::vector<Assignment> first = simp::AssignDestinationSlots(map, claimants);
+	const std::vector<Assignment> again = simp::AssignDestinationSlots(map, claimants);
+
+	// The blocked reservation is never retained. Claimants whose flood window
+	// is fully covered by the wall (unit 5, standing level with the click)
+	// cannot be assigned the far side; lower units may legally route around
+	// through the unwalled rows below the wall.
+	CHECK(!Matches(first, 5, reserved));
+	for (const Assignment &a : first) {
+		REQUIRE(a.slot != reserved);
+		if (a.slot) {
+			CHECK(simp::Chebyshev(*a.slot, goal) <= 3);
+			if (a.unit == 5) {
+				CHECK(a.slot->x <= goal.x - 1);
+			}
+		}
+	}
+	CHECK(DistinctSlots(first));
+	// Deterministic repeat: identical slots for every claimant.
+	for (size_t i = 0; i < first.size(); ++i) {
+		CHECK(first[i].unit == again[i].unit);
+		CHECK(first[i].slot == again[i].slot);
+	}
+}
+
+TEST_CASE("a reservation reachable only by a corner-cutting diagonal is dropped; a legal diagonal keeps it")
+{
+	// 4x4 map, claimant in the corner at (0,0) with its exact goal up its own
+	// column, and a reservation diagonally at (1,1). Walls at (1,0) and (0,1)
+	// make the corner-cutting diagonal the only way in, which the flood
+	// forbids: the reservation is dropped and the claimant falls to the exact
+	// pass (the exact goal is kept by design - see the jammed-claimant case).
+	// Without walls the legal diagonal keeps the reservation.
+	const Pos reserved{1, 1};
+	const Pos goal{0, 2};
+	simp::Cell wall;
+	wall.passable = false;
+
+	MapSnapshot cornered = MakeMap(4, 4, {{Pos{1, 0}, wall}, {Pos{0, 1}, wall}});
+	std::vector<Claimant> boxed = {Claimant{7, Pos{0, 0}, goal, reserved}};
+	const std::vector<Assignment> corneredResult = simp::AssignDestinationSlots(cornered, boxed);
+	CHECK(!Matches(corneredResult, 7, reserved));
+	CHECK(Matches(corneredResult, 7, goal)); // exact pass, per the jammed-claimant contract
+
+	MapSnapshot open = MakeMap(4, 4);
+	std::vector<Claimant> free_ = {Claimant{7, Pos{0, 0}, goal, reserved}};
+	CHECK(Matches(simp::AssignDestinationSlots(open, free_), 7, reserved));
+}
