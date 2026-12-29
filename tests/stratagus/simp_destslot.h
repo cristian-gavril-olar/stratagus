@@ -121,19 +121,28 @@ struct Assignment {
 namespace detail {
 
 /// Bounded deterministic flood (8-way, no corner cutting) from `from`.
-/// Returns the route length to every reachable cell inside the bounds window,
-/// capped at `maxVisited` visited cells. Fixed neighbour order keeps it
-/// deterministic. The distance array covers ONLY the window (no full-map
-/// initialization), so the cost is proportional to the searched area.
+/// COORDINATE STORAGE (Astra source review): the field holds only the visited
+/// cells and their route lengths, in FIFO visit order, at most `maxVisited`
+/// entries - no rectangular per-claimant array and no full-map
+/// initialization. Lookup scans the stored entries; a cell OUTSIDE EITHER
+/// BOUND (below or above min/max) or outside the seed's reachable set reads
+/// as unreachable (-1). Fixed neighbour order keeps it deterministic.
 struct FloodField {
 	Pos min{0, 0};
-	int stride = 0;
-	std::vector<int> dist;
+	Pos max{0, 0};
+	std::vector<std::pair<Pos, int>> visited;
 
 	int At(const Pos &p) const
 	{
-		assert(p.x >= min.x && p.y >= min.y);
-		return dist[static_cast<size_t>(p.y - min.y) * stride + (p.x - min.x)];
+		if (p.x < min.x || p.x > max.x || p.y < min.y || p.y > max.y) {
+			return -1;
+		}
+		for (const auto &cell : visited) {
+			if (cell.first == p) {
+				return cell.second;
+			}
+		}
+		return -1;
 	}
 };
 
@@ -142,14 +151,13 @@ inline FloodField FloodRoutes(const MapSnapshot &map, const Pos &from, const Pos
 {
 	FloodField field;
 	field.min = boundsMin;
-	field.stride = boundsMax.x - boundsMin.x + 1;
-	field.dist.assign(static_cast<size_t>(field.stride) * (boundsMax.y - boundsMin.y + 1), -1);
+	field.max = boundsMax;
 	if (!map.Walkable(from)) {
 		return field;
 	}
 	std::vector<Pos> queue;
 	queue.reserve(64);
-	field.dist[static_cast<size_t>(from.y - boundsMin.y) * field.stride + (from.x - boundsMin.x)] = 0;
+	field.visited.push_back({from, 0});
 	queue.push_back(from);
 	int visited = 1;
 	for (size_t head = 0; head < queue.size() && visited < maxVisited; ++head) {
@@ -162,8 +170,7 @@ inline FloodField FloodRoutes(const MapSnapshot &map, const Pos &from, const Pos
 			if (next.x < boundsMin.x || next.x > boundsMax.x || next.y < boundsMin.y || next.y > boundsMax.y) {
 				continue;
 			}
-			const size_t idx = static_cast<size_t>(next.y - field.min.y) * field.stride + (next.x - field.min.x);
-			if (field.dist[idx] != -1 || !map.Walkable(next)) {
+			if (field.At(next) != -1 || !map.Walkable(next)) {
 				continue;
 			}
 			const bool diagonal = off[0] != 0 && off[1] != 0;
@@ -173,7 +180,7 @@ inline FloodField FloodRoutes(const MapSnapshot &map, const Pos &from, const Pos
 					continue;
 				}
 			}
-			field.dist[idx] = curDist + 1;
+			field.visited.push_back({next, curDist + 1});
 			queue.push_back(next);
 			if (++visited >= maxVisited) {
 				break;

@@ -429,3 +429,86 @@ TEST_CASE("a reservation reachable only by a corner-cutting diagonal is dropped;
 	std::vector<Claimant> free_ = {Claimant{7, Pos{0, 0}, goal, reserved}};
 	CHECK(Matches(simp::AssignDestinationSlots(open, free_), 7, reserved));
 }
+
+TEST_CASE("coordinate storage: a 64x64 map with opposite endpoints stores at most 256 cells and assigns no slot")
+{
+	// Claimant in one corner, goal in the opposite one, and a full-height wall
+	// column between them: the bounded flood from the claimant fills the left
+	// half until the 256-visited cap, so the goal is never stored and the
+	// claimant stays unassigned (bounded local search, no full-map state).
+	const Pos goal{63, 63};
+	simp::Cell wall;
+	wall.passable = false;
+	std::vector<std::pair<Pos, simp::Cell>> overrides;
+	for (int y = 0; y < 64; ++y) {
+		overrides.emplace_back(Pos{32, y}, wall);
+	}
+	// A settled holder stands on the goal cell: the exact pass skips it (a
+	// held cell is not settleable) and the capped flood from the claimant
+	// never reaches the far side, so nothing is stored there and the
+	// claimant stays unassigned.
+	overrides.emplace_back(goal, simp::Cell{true, true, false, false});
+	MapSnapshot map = MakeMap(64, 64, overrides);
+	std::vector<Claimant> claimants = {Claimant{1, Pos{0, 0}, goal, std::nullopt}};
+
+	const std::vector<Assignment> result = simp::AssignDestinationSlots(map, claimants);
+
+	CHECK(!result[0].slot.has_value());
+	const Pos boundsMin{0, 0};
+	const Pos boundsMax{63, 63};
+	const simp::detail::FloodField field = simp::detail::FloodRoutes(map, Pos{0, 0}, boundsMin, boundsMax);
+	CHECK(field.visited.size() == 256);
+	CHECK(field.At(goal) == -1);
+}
+
+TEST_CASE("coordinate storage: 5x5 window (1,1)..(3,2); outside right/bottom/left/top and unreachable rejected, (1,2) valid")
+{
+	MapSnapshot map = MakeMap(5, 5);
+	const Pos seed{1, 1};
+	const simp::detail::FloodField field =
+		simp::detail::FloodRoutes(map, seed, Pos{1, 1}, Pos{3, 2});
+
+	CHECK(field.At(seed) == 0);
+	CHECK(field.At(Pos{1, 2}) == 1);  // valid: in window, one legal step
+	CHECK(field.At(Pos{2, 2}) == 1);  // legal diagonal from the seed
+	CHECK(field.At(Pos{3, 2}) == 2);  // farthest in-window cell, still stored
+	// Outside the upper/lower and right/bottom bounds is rejected, never read.
+	CHECK(field.At(Pos{4, 2}) == -1);
+	CHECK(field.At(Pos{2, 3}) == -1);
+	CHECK(field.At(Pos{0, 1}) == -1);
+	CHECK(field.At(Pos{1, 0}) == -1);
+	// In-window but outside the seed's reachable set also reads unreachable.
+	simp::Cell wall;
+	wall.passable = false;
+	MapSnapshot walled = MakeMap(5, 5, {{Pos{2, 1}, wall}, {Pos{2, 2}, wall}});
+	const simp::detail::FloodField cut =
+		simp::detail::FloodRoutes(walled, seed, Pos{1, 1}, Pos{3, 2});
+	CHECK(cut.At(Pos{3, 2}) == -1);
+}
+
+TEST_CASE("boxed 4x4: the exact free unreachable goal is assigned as approach intent; a reachable peer is assigned; reversed input is invariant")
+{
+	// Claimant 7 is walled into the corner with the exact goal one diagonal
+	// away: the goal is free and settleable but has no legal route. The exact
+	// pass keeps it as APPROACH INTENT (the click is unchanged; settlement is
+	// the wiring's business). Claimant 9 has a reachable exact goal. Both are
+	// assigned identically in reversed input order.
+	simp::Cell wall;
+	wall.passable = false;
+	MapSnapshot map = MakeMap(4, 4, {{Pos{1, 0}, wall}, {Pos{0, 1}, wall}});
+
+	std::vector<Claimant> forward = {
+		Claimant{7, Pos{0, 0}, Pos{1, 1}, std::nullopt},
+		Claimant{9, Pos{2, 2}, Pos{3, 3}, std::nullopt},
+	};
+	const std::vector<Assignment> first = simp::AssignDestinationSlots(map, forward);
+
+	std::vector<Claimant> reversed = {forward[1], forward[0]};
+	const std::vector<Assignment> flipped = simp::AssignDestinationSlots(map, reversed);
+
+	CHECK(Matches(first, 7, Pos{1, 1}));   // exact free unreachable: approach intent
+	CHECK(Matches(first, 9, Pos{3, 3}));   // reachable peer: settled normally
+	CHECK(DistinctSlots(first));
+	CHECK(Matches(flipped, 7, Pos{1, 1}));
+	CHECK(Matches(flipped, 9, Pos{3, 3}));
+}
