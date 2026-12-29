@@ -152,6 +152,13 @@ inline FloodField FloodRoutes(const MapSnapshot &map, const Pos &from, const Pos
 	FloodField field;
 	field.min = boundsMin;
 	field.max = boundsMax;
+	// Refuse before ANY push: a seed outside the window bounds (below or above
+	// boundsMin/boundsMax), or a non-positive visited cap, must store nothing
+	// (no walkability check runs first).
+	if (from.x < boundsMin.x || from.x > boundsMax.x || from.y < boundsMin.y || from.y > boundsMax.y
+		|| maxVisited <= 0) {
+		return field;
+	}
 	if (!map.Walkable(from)) {
 		return field;
 	}

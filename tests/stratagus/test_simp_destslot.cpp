@@ -512,3 +512,21 @@ TEST_CASE("boxed 4x4: the exact free unreachable goal is assigned as approach in
 	CHECK(Matches(flipped, 7, Pos{1, 1}));
 	CHECK(Matches(flipped, 9, Pos{3, 3}));
 }
+
+TEST_CASE("a walkable seed outside the window, or a non-positive visited cap, stores nothing")
+{
+	MapSnapshot map = MakeMap(5, 5);
+	const Pos seedOutside{4, 1};  // walkable, directly next to the right boundary
+	const Pos boundsMin{1, 1};
+	const Pos boundsMax{3, 2};
+
+	const simp::detail::FloodField refused =
+		simp::detail::FloodRoutes(map, seedOutside, boundsMin, boundsMax);
+	CHECK(refused.visited.empty());       // zero stored
+	CHECK(refused.At(seedOutside) == -1);
+	CHECK(refused.At(Pos{1, 2}) == -1);   // no in-window cell became reachable
+
+	const simp::detail::FloodField zeroLimit =
+		simp::detail::FloodRoutes(map, Pos{1, 1}, boundsMin, boundsMax, 0);
+	CHECK(zeroLimit.visited.empty());     // zero limit stores nothing at all
+}
