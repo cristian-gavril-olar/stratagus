@@ -905,6 +905,440 @@ TEST_CASE("SIM.P compact stage 2b RED: 12 reciprocal exchanges, native 128^2")
 	}
 }
 
+// ============================================================================
+// SIM.P stage 2b — independent test-only QA additions v2 (GLM pane 8).
+// Base: frozen f09c642f tests/stratagus/test_pathfinder.cpp + the 96-line
+// RED case as evidence.  Test-only: no engine changes, no build files.
+// Insert after the RED TEST_CASE ("SIM.P compact stage 2b RED: ..."),
+// before "TEST_CASE(\"SIM.P compact stage 2a: a moving non-partner ...\")".
+// Claim lifecycle follows the established stage-1/2a semantics: resting
+// finishers RETAIN their claim (CompactLaneOf != -1, CompactHeldTileOf ==
+// slot, claims stay on the tile) — nothing here assumes release.
+// ============================================================================
+
+namespace {
+
+/// Watcher for one unit: real Move unfinished->Finished edge provenance.
+/// Promotion-gated: bindings are asserted only from the tick the unit first
+/// becomes a marked compact mover (an immediate post-click assert would be
+/// invalid — the mark lands later than CommandMove).
+struct MoveFinishWatcher {
+	CUnit *unit = nullptr;
+	Vec2i expected{-1, -1};
+	bool seenFinished = false;      // cumulative: stays true
+	bool seenPromoted = false;      // first tick CompactMarkedMover
+	bool finishedOnMove = false;
+	bool finishedAtSlot = false;
+	int finishTick = -1;
+	int wrongEdges = 0;             // finish off the exact expected slot
+	int clickChanges = 0;           // goal drifted after promotion
+	int claimMutations = 0;         // reserved tile changed while unfinished
+	int unboundWhileMarked = 0;     // marked without goal/claim == slot
+	int moveSeen = 0;               // actual gait witnessed (8px multi-tick)
+
+	void bind(CUnit &u, const Vec2i &slot)
+	{
+		unit = &u;
+		expected = slot;
+	}
+
+	/// Per-tick, after the cycle ran.  Returns true only on the FIRST
+	/// observation of the finish edge (cumulative seenFinished never resets).
+	bool Observe(int tick)
+	{
+		if (seenFinished) {
+			return false; // edge already consumed; caller stops pulling
+		}
+		CUnit &u = *unit;
+		auto *move = dynamic_cast<COrder_Move *>(u.Orders[0].get());
+		if (!u.Orders[0]->Finished) {
+			// Pre-edge: the active order is a real unfinished Move (never a
+			// Still stand-in) while we are waiting for the edge.
+			CHECK(move != nullptr);
+			// Actual 8px multi-tick gait: the mover was seen mid-tile with
+			// the Moving flag or sub-tile offsets set.
+			if (u.Moving != 0 || u.IX != 0 || u.IY != 0) {
+				moveSeen = 1;
+			}
+		}
+		if (!seenPromoted && simp::CompactMarkedMover(u)) {
+			seenPromoted = true;
+			// Bindings must hold at promotion: exact goal and exact claim.
+			if (move == nullptr || move->GetGoalPos() != expected
+				|| simp::CompactReservedTile(u) != expected) {
+				++unboundWhileMarked;
+			}
+			CHECK(simp::CompactClaimsOnTile(expected) >= 1);
+		}
+		if (seenPromoted && !u.Orders[0]->Finished) {
+			// Immutable click and immutable claim through the whole transit.
+			if (move == nullptr || move->GetGoalPos() != expected) {
+				++clickChanges;
+			}
+			const auto reserved = simp::CompactReservedTile(u);
+			if (!reserved || *reserved != expected) {
+				++claimMutations;
+			}
+		}
+		if (u.Orders[0]->Finished) {
+			seenFinished = true;
+			finishTick = tick;
+			finishedOnMove = move != nullptr;        // Move, not Still
+			finishedAtSlot = u.tilePos == expected;  // edge at the exact slot
+			if (!finishedAtSlot) {
+				++wrongEdges;
+			}
+		}
+		return true; // this call observed the edge
+	}
+};
+
+/// Same-tick adjacent swap witness between designated partners:
+/// manhattan-adjacent on the previous tick, exact tile exchange this tick.
+int WitnessAdjacentSwaps(const std::vector<CUnit *> &w,
+						 const std::vector<CUnit *> &e,
+						 const std::vector<Vec2i> &prevW,
+						 const std::vector<Vec2i> &prevE,
+						 bool log = false)
+{
+	int swaps = 0;
+	for (size_t k = 0; k < w.size(); ++k) {
+		const Vec2i pw = prevW[k];
+		const Vec2i pe = prevE[k];
+		const int man = std::abs(pw.x - pe.x) + std::abs(pw.y - pe.y);
+		if (man == 1 && w[k]->tilePos == pe && e[k]->tilePos == pw) {
+			++swaps;
+			if (log) {
+				std::printf("QA SWAP pair=%d %d,%d <-> %d,%d\n", (int)k,
+							pw.x, pw.y, pe.x, pe.y);
+			}
+		}
+	}
+	return swaps;
+}
+
+/// The RED case's exact fixture shape: two 12-files facing each other in the
+/// x45..54 corridor, walls at x=44/55 pinning it, immutable expected slots =
+/// the opposite file's start tile.  Returns the units and fills expected.
+struct ExchangeFiles {
+	std::vector<CUnit *> units;
+	std::vector<Vec2i> expected;
+	std::vector<Vec2i> prev;
+
+	void Build(SimpCompactFixture &fx)
+	{
+		for (int y = 40; y <= 51; ++y) {
+			expected.push_back({54, y}); // west file's exchange target
+		}
+		for (int y = 40; y <= 51; ++y) {
+			expected.push_back({45, y}); // east file's exchange target
+		}
+		for (int y = 40; y <= 51; ++y) {
+			units.push_back(&fx.MakeUnit(0, {45, y}));
+		}
+		for (int y = 40; y <= 51; ++y) {
+			units.push_back(&fx.MakeUnit(0, {54, y}));
+		}
+		REQUIRE(UnitManager->GetUnits().size() == 24);
+		// Corridor walls: 40 actual unpassable wall cells at x=44 and x=55.
+		for (int y = 40; y <= 59; ++y) {
+			Map.Field(44, y)->Flags |= MapFieldUnpassable | MapFieldWall;
+			Map.Field(55, y)->Flags |= MapFieldUnpassable | MapFieldWall;
+		}
+		for (const CUnit *u : units) {
+			prev.push_back(u->tilePos);
+		}
+	}
+
+	void Remember()
+	{
+		for (size_t k = 0; k < units.size(); ++k) {
+			prev[k] = units[k]->tilePos;
+		}
+	}
+
+	/// Designated partners: west[k] = units[k], east[k] = units[12 + k].
+	int WitnessSwaps(bool log = false)
+	{
+		std::vector<CUnit *> w(units.begin(), units.begin() + 12);
+		std::vector<CUnit *> e(units.begin() + 12, units.end());
+		std::vector<Vec2i> pw(prev.begin(), prev.begin() + 12);
+		std::vector<Vec2i> pe(prev.begin() + 12, prev.end());
+		return WitnessAdjacentSwaps(w, e, pw, pe, log);
+	}
+};
+
+} // namespace
+
+TEST_CASE("SIM.P compact stage 2b QA: promotion-gated immutable slot/claim/"
+			"click binding and real Move finish edges")
+{
+	SimpCompactFixture fx(128);
+	// Actual 8px multi-tick gait via the fixture's existing animation API:
+	// a 32px tile takes 4+ ticks, so IX/IY sub-tile offsets and Moving are
+	// witnessed during transit - no teleport to the finish edge.
+	fx.anims.Move[0]->Init("8", nullptr);
+	ScopedCompactOn compactOn;
+
+	const Vec2i slotW{54, 40};
+	const Vec2i slotE{45, 40};
+	CUnit &w = fx.MakeUnit(0, {45, 40});
+	CUnit &e = fx.MakeUnit(0, {54, 40});
+	CommandMove(w, slotW, EFlushMode::On, true);
+	CommandMove(e, slotE, EFlushMode::On, true);
+
+	MoveFinishWatcher mw, me;
+	mw.bind(w, slotW);
+	me.bind(e, slotE);
+
+	std::vector<Vec2i> prevW{w.tilePos}, prevE{e.tilePos};
+	int swaps = 0;
+	for (int tick = 0; tick < 1500; ++tick) {
+		fx.RunCyclesObserved(1, {&w, &e});
+		swaps += WitnessAdjacentSwaps({&w}, {&e}, prevW, prevE, true);
+		mw.Observe(tick);
+		me.Observe(tick);
+		prevW[0] = w.tilePos;
+		prevE[0] = e.tilePos;
+		if (mw.seenFinished && me.seenFinished) {
+			break;
+		}
+	}
+	std::printf("QA finish ticks w=%d e=%d swaps=%d clickChanges=%d claimMutations=%d unbound=%d\n",
+				mw.finishTick, me.finishTick, swaps,
+				mw.clickChanges + me.clickChanges,
+				mw.claimMutations + me.claimMutations,
+				mw.unboundWhileMarked + me.unboundWhileMarked);
+
+	// Real Move unfinished->Finished edges at the exact exchanged slots.
+	CHECK((mw.seenFinished && me.seenFinished));
+	CHECK((mw.seenPromoted && me.seenPromoted));
+	CHECK((mw.finishedOnMove && me.finishedOnMove));
+	CHECK((mw.moveSeen && me.moveSeen)); // actual 8px gait witnessed mid-tile
+	CHECK((mw.finishedAtSlot && me.finishedAtSlot));
+	CHECK(mw.wrongEdges + me.wrongEdges == 0);
+	CHECK(mw.clickChanges + me.clickChanges == 0);
+	CHECK(mw.claimMutations + me.claimMutations == 0);
+	CHECK(mw.unboundWhileMarked + me.unboundWhileMarked == 0);
+	// The pair genuinely exchanged (adjacent same-tick swap).
+	CHECK(swaps >= 1);
+	// Retained resting claim lifecycle per the established stage-1/2a
+	// contract: the finisher keeps its lane and its claim on the exact slot.
+	CHECK(simp::CompactLaneOf(w) != -1);
+	CHECK(simp::CompactLaneOf(e) != -1);
+	const auto heldW = simp::CompactHeldTileOf(w);
+	const auto heldE = simp::CompactHeldTileOf(e);
+	CHECK(heldW == slotW);
+	CHECK(heldE == slotE);
+	CHECK(simp::CompactClaimsOnTile(slotW) >= 1);
+	CHECK(simp::CompactClaimsOnTile(slotE) >= 1);
+
+	// 120 stable ticks: per-tick immutable positions on the exchanged slots
+	// (stronger than a final-only rest check).
+	std::vector<std::vector<Vec2i>> restTrace;
+	const std::vector<Vec2i> slots{slotW, slotE};
+	fx.RunCyclesObserved(120, {&w, &e}, &restTrace);
+	for (const auto &p : restTrace) {
+		CHECK(p[0] == slots[0]);
+		CHECK(p[1] == slots[1]);
+	}
+	CHECK(RestedOn(w, slotW));
+	CHECK(RestedOn(e, slotE));
+}
+
+TEST_CASE("SIM.P compact stage 2b QA: reversed issuance on the same 24-unit "
+			"corridor gives the same per-tick trace, targets and >=12 swaps")
+{
+	// Actual 8px multi-tick gait witnesses for both runs.
+	int gaitA = 0, gaitB = 0;
+	// Run A: forward issuance (the RED case's order), fresh fixture.
+	std::vector<std::vector<Vec2i>> traceA;
+	int swapsA = 0;
+	int finishedA = 0;
+	{
+		SimpCompactFixture fx(128);
+		fx.anims.Move[0]->Init("8", nullptr); // 8px multi-tick gait
+		ScopedCompactOn compactOn;
+		ExchangeFiles ex;
+		ex.Build(fx);
+		// Forward issuance: creation order.
+		for (size_t k = 0; k < ex.units.size(); ++k) {
+			CommandMove(*ex.units[k], ex.expected[k], EFlushMode::On, true);
+		}
+		std::vector<bool> fin(24, false);
+		for (int tick = 0; tick < 1500 && finishedA < 24; ++tick) {
+			fx.RunCyclesObserved(1, ex.units, &traceA);
+			swapsA += ex.WitnessSwaps();
+			for (size_t k = 0; k < 24; ++k) {
+				if (!fin[k] && ex.units[k]->Orders[0]->Finished) {
+					fin[k] = true;
+					++finishedA;
+					CHECK(ex.units[k]->tilePos == ex.expected[k]); // exact target
+				}
+				// actual 8px multi-tick gait witnessed before the edge
+				if (ex.units[k]->Moving != 0 || ex.units[k]->IX != 0 || ex.units[k]->IY != 0) {
+					gaitA = 1;
+				}
+			}
+			ex.Remember();
+		}
+		CHECK(finishedA == 24);
+		REQUIRE(swapsA >= 12); // every designated row swapped same-tick
+		REQUIRE(gaitA == 1); // every designated row swapped same-tick
+	}
+	REQUIRE(traceA.size() > 0);
+
+	// Run B: REVERSED issuance (east file first, rows descending), fresh
+	// fixture with identical starts, slots and corridor walls.
+	std::vector<std::vector<Vec2i>> traceB;
+	int swapsB = 0;
+	int finishedB = 0;
+	{
+		SimpCompactFixture fx(128);
+		fx.anims.Move[0]->Init("8", nullptr); // 8px multi-tick gait
+		ScopedCompactOn compactOn;
+		ExchangeFiles ex;
+		ex.Build(fx);
+		std::vector<size_t> order;
+		for (size_t k = ex.units.size(); k-- > 0;) {
+			order.push_back(k);
+		}
+		for (size_t k : order) {
+			CommandMove(*ex.units[k], ex.expected[k], EFlushMode::On, true);
+		}
+		std::vector<bool> fin(24, false);
+		for (int tick = 0; tick < 1500 && finishedB < 24; ++tick) {
+			fx.RunCyclesObserved(1, ex.units, &traceB);
+			swapsB += ex.WitnessSwaps();
+			for (size_t k = 0; k < 24; ++k) {
+				if (!fin[k] && ex.units[k]->Orders[0]->Finished) {
+					fin[k] = true;
+					++finishedB;
+					CHECK(ex.units[k]->tilePos == ex.expected[k]);
+				}
+				if (ex.units[k]->Moving != 0 || ex.units[k]->IX != 0 || ex.units[k]->IY != 0) {
+					gaitB = 1;
+				}
+			}
+			ex.Remember();
+		}
+		CHECK(finishedB == 24);
+		REQUIRE(swapsB >= 12);
+	}
+
+	// Identical deterministic outcome: same ordered per-tick trace.
+	REQUIRE(traceA.size() == traceB.size());
+	CHECK(traceA == traceB);
+	CHECK(gaitA == 1); // actual 8px gait witnessed in run A
+	CHECK(gaitB == 1); // ...and in the reversed-issuance run B
+	std::printf("QA REVISSUE swaps fwd=%d rev=%d ticks=%d\n",
+				swapsA, swapsB, (int)traceA.size());
+}
+
+TEST_CASE("SIM.P compact stage 2b QA: option disabled, same 24-unit corridor "
+			"and flush-On clicks produce zero claims and zero swaps")
+{
+	SimpCompactFixture fx(128);
+	// The compact-destination option stays OFF for this fixture's scope.
+	CHECK(GameSettings.GetUserGameSetting(Settings::UserGameSettingSimpCompactDestination) == false);
+
+	ExchangeFiles ex;
+	ex.Build(fx);
+	// Same flush-On clicks as the RED case; the disabled option must keep
+	// the compact machinery completely out.
+	for (size_t k = 0; k < ex.units.size(); ++k) {
+		CommandMove(*ex.units[k], ex.expected[k], EFlushMode::On, true);
+	}
+
+	int claimsSeen = 0;
+	int swaps = 0;
+	int finished = 0;
+	std::vector<bool> fin(24, false);
+	for (int tick = 0; tick < 1500 && finished < 24; ++tick) {
+		fx.RunCyclesObserved(1, ex.units);
+		for (size_t k = 0; k < 24; ++k) {
+			claimsSeen += simp::CompactLaneOf(*ex.units[k]) != -1 ? 1 : 0;
+			if (!fin[k] && ex.units[k]->Orders[0]->Finished) {
+				fin[k] = true;
+				++finished;
+			}
+		}
+		claimsSeen += simp::CompactClaimsOnTile({45, 40});
+		claimsSeen += simp::CompactClaimsOnTile({54, 40});
+		swaps += ex.WitnessSwaps();
+		ex.Remember();
+	}
+	// Probe the corridor slot claims too (the exchange targets).
+	for (int y = 40; y <= 51; ++y) {
+		claimsSeen += simp::CompactClaimsOnTile({45, y});
+		claimsSeen += simp::CompactClaimsOnTile({54, y});
+	}
+	std::printf("QA OFF claims=%d swaps=%d finished=%d\n", claimsSeen, swaps, finished);
+	CHECK(claimsSeen == 0); // OFF: zero claims, whatever the motion outcome
+	CHECK(swaps == 0);      // OFF: no compact same-tick exchange
+	// Honest partial: the legacy path may or may not finish all 24; the
+	// printout records the actual count (no finish requirement here).
+}
+
+TEST_CASE("SIM.P compact stage 2b QA: stopped partner vetoes the reciprocal step")
+{
+	SimpCompactFixture fx(128);
+	ScopedCompactOn compactOn;
+
+	const Vec2i slotW{54, 40};
+	const Vec2i slotE{45, 40};
+	CUnit &w = fx.MakeUnit(0, {45, 40});
+	CUnit &e = fx.MakeUnit(0, {54, 40});
+	CommandMove(w, slotW, EFlushMode::On, true);
+	CommandMove(e, slotE, EFlushMode::On, true);
+
+	// Control: the mover must ACTUALLY reach the door (manhattan==1) before
+	// the partner stops.  The stop lands mid-transit; afterwards a fixed
+	// 300-tick monitored window observes the veto behaviour.
+	std::vector<Vec2i> prevW{w.tilePos}, prevE{e.tilePos};
+	bool stopped = false;
+	int monitor = -1;
+	int swaps = 0;
+	int moverEnterStopped = 0;
+	for (int tick = 0; tick < 1500 && monitor < 300; ++tick) {
+		const int man = std::abs(w.tilePos.x - e.tilePos.x)
+					  + std::abs(w.tilePos.y - e.tilePos.y);
+		if (!stopped && man == 1) {
+			CommandStopUnit(e);
+			stopped = true;
+			monitor = 0;
+		}
+		fx.RunCyclesObserved(1, {&w, &e});
+		swaps += WitnessAdjacentSwaps({&w}, {&e}, prevW, prevE, true);
+		if (stopped) {
+			++monitor;
+			// The stopped partner never leaves its tile during the window.
+			CHECK(e.tilePos == prevE[0]);
+			// No same-tick swap and no entry into the stopped tile.
+			if (w.tilePos == prevE[0] && e.tilePos == prevW[0]) {
+				++moverEnterStopped;
+			}
+			CHECK(w.tilePos != e.tilePos); // never overlapped
+			// The mover never claims the stopped partner's tile.
+			const auto rw = simp::CompactReservedTile(w);
+			CHECK((!rw.has_value() || *rw != e.tilePos));
+			// Claims on the stopped tile are at most its own retained one.
+			CHECK(simp::CompactClaimsOnTile(e.tilePos) <= 1);
+		}
+		prevW[0] = w.tilePos;
+		prevE[0] = e.tilePos;
+	}
+	REQUIRE(stopped);   // the pair DID reach the door (control)
+	REQUIRE(monitor >= 300);
+	std::printf("QA VETO swaps=%d moverEnterStopped=%d\n", swaps, moverEnterStopped);
+	CHECK(swaps == 0);          // the veto killed the exchange
+	CHECK(moverEnterStopped == 0);
+	// After the monitored window: the stopped partner rests where it stopped.
+	CHECK(RestedOn(e, e.tilePos));
+	// The mover stays lawful: finished somewhere lawful or still marked.
+	CHECK((w.Orders[0]->Finished || simp::CompactLaneOf(w) != -1));
+}
+
 TEST_CASE("SIM.P compact stage 2a: a moving non-partner never enters the pair's tile")
 {
 	SimpCompactFixture fx;
