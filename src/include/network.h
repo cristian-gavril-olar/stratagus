@@ -92,7 +92,7 @@ extern void NetworkSendCommand(int command,
                                int y,
                                const CUnit *dest,
                                const CUnitType *type,
-                               EFlushMode flush);
+                               EFlushMode flush, bool mouseGround = false);
 /// Send extended network command.
 extern void NetworkSendExtendedCommand(int command, int arg1, int arg2,
 									   int arg3, int arg4, int status);

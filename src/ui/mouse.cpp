@@ -38,6 +38,7 @@
 
 #include "action/action_build.h"
 #include "action/action_train.h"
+#include "action/simp_compact.h"
 #include "actions.h"
 #include "commands.h"
 #include "cursor.h"
@@ -336,7 +337,7 @@ static bool DoRightButton_Worker(
 		PlayUnitSound(unit, EUnitVoice::Acknowledging);
 		acknowledged = 1;
 	}
-	SendCommandMove(unit, pos, flush);
+	SendCommandMove(unit, pos, flush, dest == nullptr);
 	return true;
 }
 
@@ -414,7 +415,7 @@ static void DoRightButton_Attack(
 	// empty space
 	if ((KeyModifiers & ModifierControl)) {
 		if (RightButtonAttacks) {
-			SendCommandMove(unit, pos, flush);
+			SendCommandMove(unit, pos, flush, dest == nullptr);
 			if (!acknowledged) {
 				PlayUnitSound(unit, EUnitVoice::Acknowledging);
 				acknowledged = 1;
@@ -439,7 +440,7 @@ static void DoRightButton_Attack(
 				PlayUnitSound(unit, EUnitVoice::Acknowledging);
 				acknowledged = 1;
 			}
-			SendCommandMove(unit, pos, flush);
+			SendCommandMove(unit, pos, flush, dest == nullptr);
 		}
 	}
 	// FIXME: ALT-RIGHT-CLICK, move but fight back if attacked.
@@ -608,7 +609,7 @@ static void DoRightButton_ForSelectedUnit(CUnit &unit, CUnit *dest, const Vec2i 
 		PlayUnitSound(unit, EUnitVoice::Acknowledging);
 		acknowledged = 1;
 	}
-	SendCommandMove(unit, pos, flush);
+	SendCommandMove(unit, pos, flush, dest == nullptr);
 }
 
 /**
@@ -658,7 +659,18 @@ void DoRightButton(const PixelPos &mapPixelPos)
 	int acknowledged = 0; // to play sound
 
 	auto sz = Selected.size();
-	if (dest == nullptr && sz < 12 && Preference.FormationMovement) {
+	// Formation offsets would turn a group ground click into unrelated goals.
+	// Keep them for queued, resource, attack and other non-compact actions.
+	const bool compactGround = dest == nullptr && sz < 12 && Preference.FormationMovement
+		&& simp::CompactActive() && !(KeyModifiers & (ModifierShift | ModifierAlt))
+		&& !Map.WallOnMap(pos) && !Map.Field(pos)->IsTerrainResourceOnMap()
+		&& ranges::all_of(Selected, [](const CUnit *u) {
+			const auto action = u->Type->MouseAction;
+			const bool fighter = action == EMouseAction::Attack || action == EMouseAction::SpellCast;
+			return simp::LocalCompactMove(*u, EFlushMode::On)
+				&& (!fighter || bool(KeyModifiers & ModifierControl) == bool(RightButtonAttacks));
+		});
+	if (dest == nullptr && sz < 12 && Preference.FormationMovement && !compactGround) {
 		const short magicBoxSize = 7 << Map.Tileset.getLogicalToGraphicalTileSizeShift();
 		std::vector<Vec2i> targetPositions(sz);
 		Vec2i max, min, center;
@@ -1312,7 +1324,7 @@ static int SendMove(const Vec2i &tilePos)
 				SendCommandBoard(*unit, *goal, flush);
 				ret = 1;
 			} else {
-				SendCommandMove(*unit, tilePos, flush);
+				SendCommandMove(*unit, tilePos, flush, UnitUnderCursor == nullptr);
 				ret = 1;
 			}
 		}

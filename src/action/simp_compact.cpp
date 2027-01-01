@@ -26,6 +26,8 @@
 #include "actions.h"
 #include "commands.h"
 #include "map.h"
+#include "netconnect.h"
+#include "network.h"
 #include "pathfinder.h"
 #include "settings.h"
 #include "stratagus.h"
@@ -509,7 +511,7 @@ void CompactMarkMove(COrder_Move &order, const CUnit &unit, EFlushMode flush,
 	if (humanIntent == false
 		|| CompactActive() == false
 		|| flush != EFlushMode::On
-		|| GameSettings.NetGameType != NetGameTypes::SettingsSinglePlayerGame
+		|| IsNetworkGame() || NetPlayers != 0
 		|| unit.Player->AiEnabled
 		|| unit.CanMove() == false
 		|| unit.Type->MoveType != EMovement::Land

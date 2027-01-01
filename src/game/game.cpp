@@ -821,6 +821,8 @@ void CreateGame(const fs::path &filename, CMap *map)
 {
 	if (SaveGameLoading) {
 		SaveGameLoading = false;
+		// This experiment has no serialized reservations.
+		GameSettings.SetUserGameSetting(Settings::UserGameSettingSimpCompactDestination, false);
 		// Load game, already created game with Init/LoadModules
 		CommandLog(nullptr, nullptr, EFlushMode::On, -1, -1, nullptr, nullptr, -1);
 		return;

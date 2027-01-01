@@ -31,6 +31,9 @@ namespace simp
 /// True when the compact-destination option is enabled (default OFF).
 bool CompactActive();
 
+/// Is this local player eligible to issue an experimental ground click?
+bool LocalCompactMove(const CUnit &unit, EFlushMode flush);
+
 /// Mark an explicit Move order as an eligible compact click. Marks only when
 /// the explicit human intent is given (default false: Lua, AI, queued and
 /// internal moves never mark), the option is on, the command flushed the

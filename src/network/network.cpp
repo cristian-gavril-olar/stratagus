@@ -241,7 +241,9 @@
 #include "unittype.h"
 #include "video.h"
 
+#include <SDL_stdinc.h>
 #include <array>
+#include <string_view>
 #include <cstddef>
 #include <deque>
 #include <list>
@@ -259,16 +261,17 @@ class CNetworkCommandQueue
 {
 public:
 	CNetworkCommandQueue() : Time(0), Type(0) {}
-	void Clear() { this->Time = this->Type = 0; Data.clear(); }
+	void Clear() { this->Time = this->Type = 0; MouseGround = false; Data.clear(); }
 
 	bool operator == (const CNetworkCommandQueue &rhs) const
 	{
-		return Time == rhs.Time && Type == rhs.Type && Data == rhs.Data;
+		return Time == rhs.Time && Type == rhs.Type && MouseGround == rhs.MouseGround && Data == rhs.Data;
 	}
 	bool operator != (const CNetworkCommandQueue &rhs) const { return !(*this == rhs); }
 public:
 	unsigned long Time;    /// time to execute
 	unsigned char Type;    /// Command Type
+	bool MouseGround = false; // local provenance only, never serialized
 	std::vector<unsigned char> Data;  /// command content (network format)
 };
 
@@ -473,6 +476,18 @@ void ExitNetwork1()
 */
 void NetworkOnStartGame()
 {
+	// CreateGame calls this only for fresh maps. Replays use recorded flags.
+	// Aleona's local Lua sets NetGameType to 1 (the C++ multiplayer value).
+	// Use the actual transport and player count, without changing Lua rules.
+	if (!IsReplayGame()) {
+		const char *value = SDL_getenv("SIMP_COMPACT");
+		const bool enabled = !IsNetworkGame() && NetPlayers == 0 && value && std::string_view(value) == "1";
+		GameSettings.SetUserGameSetting(Settings::UserGameSettingSimpCompactDestination, enabled);
+		if (enabled) {
+			DebugPrint("SIM.P experimental local ground moves enabled\n");
+		}
+	}
+
 	if (!IsNetworkGame()) {
 		// really a single player game, but we use the command queue for determinism in replays
 		CNetworkParameter::Instance.NetworkLag = 1;
@@ -554,9 +569,10 @@ void NetworkSendCommand(int command,
                         int y,
                         const CUnit *dest,
                         const CUnitType *type,
-                        EFlushMode flush)
+                        EFlushMode flush, bool mouseGround)
 {
 	CNetworkCommandQueue ncq;
+	ncq.MouseGround = mouseGround && command == MessageCommandMove && !IsNetworkGame();
 
 	ncq.Time = GameCycle;
 	ncq.Type = command;
@@ -1069,7 +1085,7 @@ static void NetworkExecCommand_Command(const CNetworkCommandQueue &ncq)
 	CNetworkCommand nc;
 
 	nc.Deserialize(&ncq.Data[0]);
-	ExecCommand(ncq.Type, nc.Unit, nc.X, nc.Y, nc.Dest);
+	ExecCommand(ncq.Type, nc.Unit, nc.X, nc.Y, nc.Dest, ncq.MouseGround);
 }
 
 /**

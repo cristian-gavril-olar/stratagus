@@ -150,7 +150,7 @@ extern void SendCommandDefend(CUnit &unit, CUnit &dest, EFlushMode flush);
 /// Send follow command
 extern void SendCommandFollow(CUnit &unit, CUnit &dest, EFlushMode flush);
 /// Send move command
-extern void SendCommandMove(CUnit &unit, const Vec2i &pos, EFlushMode flush);
+extern void SendCommandMove(CUnit &unit, const Vec2i &pos, EFlushMode flush, bool mouseGround = false);
 /// Send repair command
 extern void SendCommandRepair(CUnit &unit, const Vec2i &pos, CUnit *dest, EFlushMode flush);
 /// Send auto repair command
@@ -213,7 +213,7 @@ extern void SendCommandSharedVision(int player, bool state, int opponent);
 
 /// Execute a command (from network).
 extern void ExecCommand(unsigned char type, UnitRef unum, unsigned short x,
-						unsigned short y, UnitRef dest);
+						unsigned short y, UnitRef dest, bool mouseGround = false);
 /// Execute an extended command (from network).
 extern void ExecExtendedCommand(unsigned char type, int status, unsigned char arg1,
 								unsigned short arg2, unsigned short arg3,

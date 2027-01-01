@@ -158,6 +158,10 @@ static std::unique_ptr<FullReplay> StartReplay()
 	replay->Comment2 = "Visit " HOMEPAGE " for more information";
 
 	replay->ReplaySettings = GameSettings;
+	if (!IsNetworkGame() && NetPlayers == 0
+		&& GameSettings.GetUserGameSetting(Settings::UserGameSettingSimpCompactDestination)) {
+		replay->Comment3 = "SIMP_COMPACT=1";
+	}
 
 	for (int i = 0; i < PlayerMax; ++i) {
 		replay->PlayerNames[i] = Players[i].Name;
@@ -201,7 +205,8 @@ static std::unique_ptr<FullReplay> StartReplay()
 */
 static void ApplyReplaySettings()
 {
-	if (CurrentReplay->ReplaySettings.NetGameType == NetGameTypes::SettingsMultiPlayerGame) {
+	if (CurrentReplay->ReplaySettings.NetGameType == NetGameTypes::SettingsMultiPlayerGame
+		&& CurrentReplay->Comment3 != "SIMP_COMPACT=1") {
 		ExitNetwork1();
 		NetPlayers = 2;
 		NetLocalPlayerNumber = CurrentReplay->LocalPlayer;
@@ -268,6 +273,9 @@ static void SaveFullLog(CFile &file)
 	file.printf("ReplayLog( {\n");
 	file.printf("  Comment1 = \"%s\",\n", CurrentReplay->Comment1.c_str());
 	file.printf("  Comment2 = \"%s\",\n", CurrentReplay->Comment2.c_str());
+	if (CurrentReplay->Comment3 == "SIMP_COMPACT=1") {
+		file.printf("  Comment3 = \"SIMP_COMPACT=1\",\n");
+	}
 	file.printf("  Date = \"%s\",\n", CurrentReplay->Date.c_str());
 	file.printf("  Map = \"%s\",\n", CurrentReplay->Map.c_str());
 	file.printf("  MapPath = \"%s\",\n", CurrentReplay->MapPath.c_str());
@@ -713,6 +721,10 @@ static void DoNextReplay()
 		SendCommandDefend(*unit, *dunit, flush);
 	} else if (action == "follow") {
 		SendCommandFollow(*unit, *dunit, flush);
+	} else if (action == "move-compact") {
+		// Only the new explicit marker replays a compact order. Ordinary
+		// move records remain unchanged regardless of the launch environment.
+		CommandMove(*unit, pos, flush, ReplayGameType == EReplayType::SinglePlayer);
 	} else if (action == "move") {
 		SendCommandMove(*unit, pos, flush);
 	} else if (action == "repair") {

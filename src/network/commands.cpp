@@ -38,8 +38,12 @@
 #include "commands.h"
 
 #include "actions.h"
+#include "action/simp_compact.h"
+#include "player.h"
+#include "settings.h"
 #include "fov.h"
 #include "net_message.h"
+#include "netconnect.h"
 #include "network.h"
 #include "replay.h"
 #include "spells.h"
@@ -116,6 +120,17 @@ void SendCommandFollow(CUnit &unit, CUnit &dest, EFlushMode flush)
 	}
 }
 
+// Only the local player's explicit, unqueued ground click can opt in.
+// Recheck at dispatch in case ownership changed while the command waited.
+bool simp::LocalCompactMove(const CUnit &unit, EFlushMode flush)
+{
+	return flush == EFlushMode::On && simp::CompactActive() && !IsNetworkGame() && !IsReplayGame()
+		   && NetPlayers == 0
+		   && ThisPlayer && unit.Player == ThisPlayer && ThisPlayer->Type == PlayerTypes::PlayerPerson
+		   && !ThisPlayer->AiEnabled && unit.CanMove() && unit.Type->MoveType == EMovement::Land
+		   && unit.Type->TileWidth == 1 && unit.Type->TileHeight == 1;
+}
+
 /**
 ** Send command: Move unit to position.
 **
@@ -123,13 +138,14 @@ void SendCommandFollow(CUnit &unit, CUnit &dest, EFlushMode flush)
 ** @param pos     map tile position to move to.
 ** @param flush   Flag flush all pending commands.
 */
-void SendCommandMove(CUnit &unit, const Vec2i &pos, EFlushMode flush)
+void SendCommandMove(CUnit &unit, const Vec2i &pos, EFlushMode flush, bool mouseGround)
 {
 	if (IsReplayGame()) {
 		CommandLog("move", &unit, flush, pos.x, pos.y, nullptr, nullptr, -1);
 		CommandMove(unit, pos, flush);
 	} else {
-		NetworkSendCommand(MessageCommandMove, unit, pos.x, pos.y, nullptr, 0, flush);
+		NetworkSendCommand(MessageCommandMove, unit, pos.x, pos.y, nullptr, 0, flush,
+						   mouseGround && simp::LocalCompactMove(unit, flush));
 	}
 }
 
@@ -574,7 +590,7 @@ void SendCommandSharedVision(int player, bool state, int opponent)
 ** @param dstnr    optional destination unit.
 */
 void ExecCommand(unsigned char msgnr, UnitRef unum,
-				 unsigned short x, unsigned short y, UnitRef dstnr)
+				 unsigned short x, unsigned short y, UnitRef dstnr, bool mouseGround)
 {
 	CUnit &unit = UnitManager->GetSlotUnit(unum);
 	const Vec2i pos(x, y);
@@ -626,10 +642,12 @@ void ExecCommand(unsigned char msgnr, UnitRef unum,
 			}
 			break;
 		}
-		case MessageCommandMove:
-			CommandLog("move", &unit, flush, pos.x, pos.y, nullptr, nullptr, -1);
-			CommandMove(unit, pos, flush);
+		case MessageCommandMove: {
+			const bool compact = mouseGround && simp::LocalCompactMove(unit, flush);
+			CommandLog(compact ? "move-compact" : "move", &unit, flush, pos.x, pos.y, nullptr, nullptr, -1);
+			CommandMove(unit, pos, flush, compact);
 			break;
+		}
 		case MessageCommandRepair: {
 			CUnit *dest = nullptr;
 			if (dstnr != (unsigned short)0xFFFF) {
