@@ -26,6 +26,7 @@
 #include "actions.h"
 #include "commands.h"
 #include "map.h"
+#include "pathfinder.h"
 #include "settings.h"
 #include "stratagus.h"
 #include "unit.h"
@@ -49,7 +50,18 @@ struct Claim {
 	int lane = 0;
 	Vec2i click{0, 0};
 	const COrder_Move *order = nullptr;
+	int peer = -1; // reciprocal start reservation, never permission to enter
 };
+
+struct ExchangeStep {
+	int slot;
+	int peer;
+	const COrder_Move *order;
+	Vec2i from;
+	Vec2i to;
+};
+
+std::vector<ExchangeStep> g_steps;
 
 /// A promoted marked order waiting for its allocation at this cycle's end.
 struct PendingClaimant {
@@ -253,6 +265,118 @@ CUnit *FindUnitBySlot(int slot)
 	return nullptr;
 }
 
+bool SoleOccupant(const CUnit &unit)
+{
+	const auto &cache = Map.Field(unit.tilePos)->UnitCache;
+	return cache.size() == 1 && cache[0] == &unit;
+}
+
+bool ReadyForExchange(const CUnit &unit)
+{
+	return ClaimantEligible(unit) && !unit.Orders[0]->Finished && !unit.Wait
+		   && !unit.Moving && !unit.IX && !unit.IY && SoleOccupant(unit);
+}
+
+// Only two distinct same-batch orders targeting each other's starts qualify.
+// Reserve both before the ordinary allocation pass can assign a fallback.
+void ReserveExchanges(const std::vector<const CUnit *> &claimants)
+{
+	for (const CUnit *a : claimants) {
+		if (!ReadyForExchange(*a) || ClaimOf(*a)) {
+			continue;
+		}
+		const auto *oa = MarkedMoveOrder(*a);
+		const Vec2i goal = oa->GetGoalPos();
+		if (!Map.Info.IsPointOnMap(goal) || goal == a->tilePos) {
+			continue;
+		}
+		const auto &cache = Map.Field(goal)->UnitCache;
+		if (cache.size() != 1) {
+			continue;
+		}
+		const CUnit *b = cache[0];
+		if (a->Player != b->Player || UnitNumber(*a) >= UnitNumber(*b)
+			|| std::find(claimants.begin(), claimants.end(), b) == claimants.end()
+			|| !ReadyForExchange(*b) || ClaimOf(*b) || b->tilePos != goal
+			|| MarkedMoveOrder(*b)->GetGoalPos() != a->tilePos
+			|| !TerrainEnterable(*a, goal) || !TerrainEnterable(*b, a->tilePos)
+			|| std::any_of(g_claims.begin(), g_claims.end(), [&](const Claim &c) {
+				   return c.tile == goal || c.tile == a->tilePos;
+			   })) {
+			continue;
+		}
+		const int owner = a->Player->Index;
+		g_claims.push_back({UnitNumber(*a), owner, goal, 0, goal, oa, UnitNumber(*b)});
+		g_claims.push_back({UnitNumber(*b), owner, a->tilePos, 0, a->tilePos,
+							MarkedMoveOrder(*b), UnitNumber(*a)});
+	}
+}
+
+// A staged path element is still at the head of the cached path. Check it
+// again at commit time, after both units have had their normal action turn.
+bool ValidStep(const CUnit &unit, const ExchangeStep &step)
+{
+	if (!ReadyForExchange(unit) || MarkedMoveOrder(unit) != step.order
+		|| unit.tilePos != step.from || !TerrainEnterable(unit, step.to)) {
+		return false;
+	}
+	const auto &out = unit.pathFinderData->output;
+	if (!out.Length) {
+		return false;
+	}
+	const int heading = out.Path[out.Length - 1];
+	if (heading < 0 || heading >= 8) {
+		return false;
+	}
+	const Vec2i dir(Heading2X[heading], Heading2Y[heading]);
+	return unit.tilePos + dir == step.to
+		   && (!dir.x || !dir.y || (TerrainEnterable(unit, {step.from.x, step.to.y})
+								   && TerrainEnterable(unit, {step.to.x, step.from.y})));
+}
+
+void ResolveExchanges()
+{
+	std::sort(g_steps.begin(), g_steps.end(),
+			  [](const ExchangeStep &a, const ExchangeStep &b) { return a.slot < b.slot; });
+	for (const auto &step : g_steps) {
+		if (step.slot >= step.peer) {
+			continue;
+		}
+		const auto reverse = std::find_if(g_steps.begin(), g_steps.end(), [&](const ExchangeStep &s) {
+			return s.slot == step.peer && s.peer == step.slot && s.from == step.to && s.to == step.from;
+		});
+		if (reverse == g_steps.end()) {
+			continue;
+		}
+		CUnit *a = FindUnitBySlot(step.slot);
+		CUnit *b = FindUnitBySlot(step.peer);
+		if (!a || !b || !ValidStep(*a, step) || !ValidStep(*b, *reverse)
+			|| !CompactExchangePeers(*a, *b)) {
+			continue;
+		}
+		// Consume the one exchange, keeping each original destination bound.
+		for (Claim &claim : g_claims) {
+			if (claim.slot == step.slot || claim.slot == step.peer) {
+				claim.peer = -1;
+			}
+		}
+		ExchangeUnitTiles(*a, *b);
+		StartExchangeStep(*a, step.to - step.from);
+		StartExchangeStep(*b, step.from - step.to);
+		DebugPrint("SIM.P commit cycle=%lu slots=%d,%d cells=(%d,%d)<->(%d,%d)\n",
+				   (unsigned long)GameCycle, step.slot, step.peer, step.from.x, step.from.y,
+				   step.to.x, step.to.y);
+	}
+	for (const auto &step : g_steps) {
+		CUnit *unit = FindUnitBySlot(step.slot);
+		if (unit && MarkedMoveOrder(*unit) == step.order && unit->tilePos == step.from) {
+			// A veto must not consume this direction on the next path lookup.
+			unit->pathFinderData->output.Length = 0;
+		}
+	}
+	g_steps.clear();
+}
+
 /// Terrain enterable and free of living land occupants (idle units, holders
 /// and moving units all block a settling claimant). Flyers never block a land
 /// mover; dying units block nobody.
@@ -369,8 +493,6 @@ void ClaimRingFallback(const CUnit &unit, const Vec2i &goal, const COrder_Move *
 
 } // namespace
 
-/// True when compact is active and the unit walks on a marked move order:
-/// its occupancy rule is judged on every A* tile (no exploration gate).
 bool CompactMarkedMover(const CUnit &unit)
 {
 	return CompactActive() && MarkedMoveOrder(unit) != nullptr;
@@ -449,8 +571,11 @@ void CompactAfterUnitActions()
 	if (CompactActive() == false) {
 		g_claims.clear();
 		g_pending.clear();
+		g_steps.clear();
 		return;
 	}
+
+	ResolveExchanges();
 
 	// Retain active claims before new ones; drop released ones.
 	g_claims.erase(std::remove_if(g_claims.begin(), g_claims.end(),
@@ -479,7 +604,11 @@ void CompactAfterUnitActions()
 	std::sort(claimants.begin(), claimants.end(),
 			  [](const CUnit *a, const CUnit *b) { return UnitNumber(*a) < UnitNumber(*b); });
 
+	ReserveExchanges(claimants);
 	for (const CUnit *unit : claimants) {
+		if (BoundClaimOf(*unit)) {
+			continue;
+		}
 		const COrder_Move *order = MarkedMoveOrder(*unit);
 		if (order == nullptr) {
 			continue;
@@ -511,7 +640,8 @@ void CompactAfterUnitActions()
 				g_claims.push_back(Claim{UnitNumber(*unit), unit->Player->Index, goal, 0, goal, order});
 				continue;
 			}
-		} else if (onGoal.size() == 1 && onGoal[0]->player == unit->Player->Index
+		} else if (onGoal.size() == 1 && onGoal[0]->peer == -1
+				   && onGoal[0]->player == unit->Player->Index
 				   && onGoal[0]->click == goal
 				   && TilePairSettleable(*unit, goal, onGoal[0]->slot)) {
 			// Only same-owner matching compact clicks may pair; the partner
@@ -559,8 +689,11 @@ void CompactAfterUnitActions()
 
 std::optional<Vec2i> CompactReservedTile(const CUnit &unit)
 {
+	if (!CompactActive()) {
+		return std::nullopt;
+	}
 	const Claim *claim = BoundClaimOf(unit);
-	if (claim == nullptr || MarkedMoveOrder(unit) == nullptr) {
+	if (!claim) {
 		return std::nullopt;
 	}
 	return claim->tile;
@@ -621,31 +754,30 @@ bool CompactMayEnterTile(const CUnit &mover, const Vec2i &pos)
 	return true;
 }
 
-bool CompactAStarMayCross(const CUnit &mover, const Vec2i &pos)
+bool CompactExchangePeers(const CUnit &unit, const CUnit &other)
 {
-	if (Map.Info.IsPointOnMap(pos) == false
-		|| TerrainEnterable(mover, pos) == false) {
-		return false; // normal masks and diagonal sides preserved
+	if (!CompactMarkedMover(unit) || unit.Player != other.Player) {
+		return false;
 	}
-	const CMapField &mf = *Map.Field(pos);
-	for (const CUnit *other : mf.UnitCache) {
-		if (other == &mover || other->Destroyed || other->IsAlive() == false
-			|| other->Removed || other->Type->MoveType == EMovement::Fly) {
-			continue;
-		}
-		if (mover.Player->IsEnemy(*other)) {
-			return false; // enemies block, moving or not
-		}
-		if (other->Type->MoveType != EMovement::Land) {
-			return false; // sea units block
-		}
-		if (other->Moving) {
-			continue; // moving same-owner units keep the vanilla crossing
-		}
-		if (CompactMayEnterTile(mover, pos) == false) {
-			return false; // a resting occupant must be the permitted partner on the reserved tile
-		}
+	const Claim *a = BoundClaimOf(unit);
+	const Claim *b = BoundClaimOf(other);
+	return a && b && a->peer == b->slot && b->peer == a->slot
+		   && a->tile == a->click && b->tile == b->click
+		   && a->player == unit.Player->Index && b->player == a->player
+		   && !a->order->Finished && !b->order->Finished;
+}
+
+bool CompactStageExchange(const CUnit &unit, const Vec2i &next)
+{
+	if (!CompactMarkedMover(unit) || !Map.Info.IsPointOnMap(next)) {
+		return false;
 	}
+	const auto &cache = Map.Field(next)->UnitCache;
+	if (cache.size() != 1 || !CompactExchangePeers(unit, *cache[0]) || !ReadyForExchange(unit)) {
+		return false;
+	}
+	g_steps.push_back({UnitNumber(unit), UnitNumber(*cache[0]), MarkedMoveOrder(unit),
+					   unit.tilePos, next});
 	return true;
 }
 
@@ -663,7 +795,9 @@ bool CompactEntryAllowed(const CUnit &mover, const Vec2i &pos)
 			return false;
 		}
 	}
-	return CompactAStarMayCross(mover, pos);
+	// Even a moving reciprocal peer blocks unilateral entry. Only the
+	// same-click destination partner can share a tile.
+	return TileSettleable(mover, pos) || CompactMayEnterTile(mover, pos);
 }
 
 bool CompactCompletionLegal(const CUnit &unit, const COrder_Move &order)
@@ -716,6 +850,7 @@ void CompactAssertEntry(const CUnit &mover, const Vec2i &pos)
 
 void CompactClean()
 {
+	g_steps.clear();
 	g_claims.clear();
 	g_pending.clear();
 	g_justPromoted.clear();

@@ -73,12 +73,15 @@ std::optional<Vec2i> CompactHeldTileOf(const CUnit &unit);
 /// holders.
 bool CompactMayEnterTile(const CUnit &mover, const Vec2i &pos);
 
-/// A*-side occupancy rule for a marked mover, applied at the cost callback
-/// (goal marking and adjacent fast path): terrain masks and diagonal sides as
-/// vanilla; enemies and sea units block moving or not; resting occupants must
-/// be admitted through CompactMayEnterTile; moving same-owner units keep the
-/// vanilla crossing.
-bool CompactAStarMayCross(const CUnit &mover, const Vec2i &pos);
+/// A reciprocal reservation grants planning access only. Both real path
+/// steps must agree at the end of the cycle before either unit can move.
+bool CompactExchangePeers(const CUnit &unit, const CUnit &other);
+bool CompactStageExchange(const CUnit &unit, const Vec2i &next);
+constexpr int DeferredExchange = -4; // internal NextPathElement -> DoActionMove
+
+/// Internal commit helpers for a validated pair (no unilateral entry).
+void ExchangeUnitTiles(CUnit &a, CUnit &b);
+void StartExchangeStep(CUnit &unit, const Vec2i &dir);
 
 /// Completion gate for a marked move order: the order may finish only on its
 /// exact own reserved slot, aligned with the order's click, standing still
@@ -88,7 +91,7 @@ bool CompactCompletionLegal(const CUnit &unit, const COrder_Move &order);
 /// Entry gate re-checked at every step: both NextPathElement checks (including
 /// the WAIT-expiry replan) and the live MoveToXY assertion. Unmarked orders
 /// and the flag OFF get exactly the legacy UnitCanBeAt terrain rule; a marked
-/// mover gets CompactAStarMayCross.
+/// mover admits at most its reserved destination partner.
 bool CompactEntryAllowed(const CUnit &mover, const Vec2i &pos);
 
 /// Live assertion used by CUnit::MoveToXY: with the option on, a marked mover
@@ -104,8 +107,7 @@ int CompactClaimsOnTile(const Vec2i &tile);
 /// Lane of the unit's claim on its reserved tile, or -1 (diagnostics, tests).
 int CompactLaneOf(const CUnit &unit);
 
-/// True when compact is active and the unit walks on a marked move order:
-/// its occupancy rule is judged on every A* tile (no exploration gate).
+/// True when compact is active and the current order is a marked move.
 bool CompactMarkedMover(const CUnit &unit);
 } // namespace simp
 

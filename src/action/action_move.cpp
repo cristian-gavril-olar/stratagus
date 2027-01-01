@@ -154,6 +154,59 @@ static inline void resetDisplacement(CUnit &unit) {
 	unit.ZDisplaced = 0;
 }
 
+static void StartTileStep(CUnit &unit, const Vec2i &posd)
+{
+	// Remove unit from the current selection
+	if (unit.Selected && !Map.Field(unit.tilePos)->playerInfo.IsTeamVisible(*ThisPlayer)) {
+		if (IsOnlySelected(unit)) { //  Remove building cursor
+			CancelBuildingMode();
+		}
+		if (!ReplayRevealMap) {
+			UnSelectUnit(unit);
+			SelectionChanged();
+		}
+	}
+
+	unit.IX += -posd.x * PixelTileSize.x;
+	unit.IY += -posd.y * PixelTileSize.y;
+	unit.Frame = unit.Type->StillFrame;
+	UnitHeadingFromDeltaXY(unit, posd);
+}
+
+static void AdvanceTileStep(CUnit &unit, const Vec2i &posd)
+{
+	unit.pathFinderData->output.Cycles++;// reset have to be manually controlled by caller.
+	int move = UnitShowAnimationScaled(unit, &unit.Type->Animations->Move, Map.Field(unit.Offset)->getMoveCost());
+
+	bool reached_next_tile = false;
+	if (posd.x) {
+		unit.IX += posd.x * move;
+		reached_next_tile = ((posd.x < 0) == (unit.IX < 0));
+	} else {
+		applyResidualDisplacementCorrection(&unit.IX, move);
+	}
+	if (posd.y) {
+		unit.IY += posd.y * move;
+		reached_next_tile = (reached_next_tile || ((posd.y < 0) == (unit.IY < 0)));
+	} else {
+		applyResidualDisplacementCorrection(&unit.IY, move);
+	}
+
+	// Finished move to next tile, set Moving to 0 so we recalculate the path
+	// next frame
+	if ((!unit.Anim.Unbreakable && !unit.IX && !unit.IY) || reached_next_tile) {
+		unit.Moving = 0;
+	}
+}
+
+void simp::StartExchangeStep(CUnit &unit, const Vec2i &dir)
+{
+	unit.Moving = 1;
+	unit.pathFinderData->output.Fast = 0;
+	StartTileStep(unit, dir);
+	AdvanceTileStep(unit, dir);
+}
+
 /**
 **  Unit moves! Generic function called from other actions.
 **
@@ -189,6 +242,9 @@ int DoActionMove(CUnit &unit)
 		std::tie(d, posd) = NextPathElement(unit);
 		MarkUnitFieldFlags(unit);
 		switch (d) {
+			case simp::DeferredExchange:
+				// Neither wait nor advance the animation until both steps agree.
+				return PF_MOVE;
 			case PF_UNREACHABLE: // Can't reach, stop
 				if (unit.Player->AiEnabled) {
 					AiCanNotMove(unit);
@@ -239,21 +295,7 @@ int DoActionMove(CUnit &unit)
 		Vec2i pos = unit.tilePos + posd;
 		unit.MoveToXY(pos);
 
-		// Remove unit from the current selection
-		if (unit.Selected && !Map.Field(pos)->playerInfo.IsTeamVisible(*ThisPlayer)) {
-			if (IsOnlySelected(unit)) { //  Remove building cursor
-				CancelBuildingMode();
-			}
-			if (!ReplayRevealMap) {
-				UnSelectUnit(unit);
-				SelectionChanged();
-			}
-		}
-
-		unit.IX += -posd.x * PixelTileSize.x;
-		unit.IY += -posd.y * PixelTileSize.y;
-		unit.Frame = unit.Type->StillFrame;
-		UnitHeadingFromDeltaXY(unit, posd);
+		StartTileStep(unit, posd);
 	} else {
 		const auto direction =
 			unit.pathFinderData->output.Path[unit.pathFinderData->output.Length - 1];
@@ -262,28 +304,7 @@ int DoActionMove(CUnit &unit)
 		d = unit.pathFinderData->output.Length;
 	}
 
-	unit.pathFinderData->output.Cycles++;// reset have to be manually controlled by caller.
-	int move = UnitShowAnimationScaled(unit, &unit.Type->Animations->Move, Map.Field(unit.Offset)->getMoveCost());
-
-	bool reached_next_tile = false;
-	if (posd.x) {
-		unit.IX += posd.x * move;
-		reached_next_tile = ((posd.x < 0) == (unit.IX < 0));
-	} else {
-		applyResidualDisplacementCorrection(&unit.IX, move);
-	}
-	if (posd.y) {
-		unit.IY += posd.y * move;
-		reached_next_tile = (reached_next_tile || ((posd.y < 0) == (unit.IY < 0)));
-	} else {
-		applyResidualDisplacementCorrection(&unit.IY, move);
-	}
-
-	// Finished move to next tile, set Moving to 0 so we recalculate the path
-	// next frame
-	if ((!unit.Anim.Unbreakable && !unit.IX && !unit.IY) || reached_next_tile) {
-		unit.Moving = 0;
-	}
+	AdvanceTileStep(unit, posd);
 	return d;
 }
 
@@ -348,6 +369,9 @@ void COrder_Move::Execute(CUnit &unit) /* override */
 				// retrying; arrival is never claimed on a timeout.
 				if (simp::CompactCompletionLegal(unit, *this)) {
 					this->Finished = true;
+					DebugPrint("SIM.P Move finished cycle=%lu slot=%d click=%d,%d at=%d,%d\n",
+							   static_cast<unsigned long>(GameCycle), UnitNumber(unit),
+							   goalPos.x, goalPos.y, unit.tilePos.x, unit.tilePos.y);
 				} else {
 					unit.pathFinderData->output.Length = 0; // replan
 					unit.Wait = 10;

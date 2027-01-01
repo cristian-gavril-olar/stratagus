@@ -1103,6 +1103,28 @@ void CUnit::MoveToXY(const Vec2i &pos)
 	MapMarkUnitSight(*this);
 }
 
+// The caller has validated both occupied cells. MoveToXY twice would
+// expose an intermediate double occupant and run unilateral entry checks.
+void simp::ExchangeUnitTiles(CUnit &a, CUnit &b)
+{
+	const Vec2i from = a.tilePos;
+	for (CUnit *unit : {&a, &b}) {
+		MapUnmarkUnitSight(*unit);
+		Map.Remove(*unit);
+		UnmarkUnitFieldFlags(*unit);
+	}
+	UnitInXY(a, b.tilePos);
+	UnitInXY(b, from);
+	for (CUnit *unit : {&a, &b}) {
+		Map.Insert(*unit);
+		MarkUnitFieldFlags(*unit);
+	}
+	for (CUnit *unit : {&a, &b}) {
+		UnitCountSeen(*unit);
+		MapMarkUnitSight(*unit);
+	}
+}
+
 /**
 **  Place unit on map.
 **

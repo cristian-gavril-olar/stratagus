@@ -547,16 +547,7 @@ static int CostMoveToCallBack_Default(unsigned int index, const CUnit &unit)
 		int i = w;
 		do {
 			const int flag = mf->Flags & mask;
-			// SIM.P compact: a marked mover's occupancy rule is judged on
-			// EVERY tile — the exploration gate must not hide resting pairs
-			// or moving units (all blockers except the one permitted partner
-			// on the mover's bound destination). The A* cost stays separate
-			// from the live entry gate, which rechecks the full cache at
-			// finish.
-			const bool compactMarked = simp::CompactMarkedMover(unit);
-			if (flag && (compactMarked
-						 || AStarKnowUnseenTerrain
-						 || mf->playerInfo.IsExplored(*unit.Player))) {
+			if (flag && (AStarKnowUnseenTerrain || mf->playerInfo.IsExplored(*unit.Player))) {
 				if (flag & ~(MapFieldLandUnit | MapFieldAirUnit | MapFieldSeaUnit)) {
 					// we can't cross fixed units and other unpassable things
 #ifdef DEBUG
@@ -574,9 +565,11 @@ static int CostMoveToCallBack_Default(unsigned int index, const CUnit &unit)
 #endif
 					return -1;
 				}
-				if (goal->Moving)  {
-					// moving unit are crossable
-					cost += AStarMovingUnitCrossingCost;
+				// A named reciprocal peer is vacating this cell. Plan at
+				// terrain cost, but never grant live entry from this callback.
+				const bool exchange = mf->UnitCache.size() == 1 && simp::CompactExchangePeers(unit, *goal);
+				if (exchange || goal->Moving) {
+					cost += exchange ? 0 : AStarMovingUnitCrossingCost;
 				} else if (simp::CompactMayEnterTile(unit,
 							Vec2i(static_cast<int>(index % AStarMapWidth),
 								  static_cast<int>(index / AStarMapWidth)))) {

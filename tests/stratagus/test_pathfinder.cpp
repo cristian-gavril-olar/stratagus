@@ -809,6 +809,102 @@ TEST_CASE("SIM.P compact stage 1: the pair partner's death releases the claim, t
 	CHECK(simp::CompactLaneOf(b) != -1);
 }
 
+TEST_CASE("SIM.P compact stage 2b RED: 12 reciprocal exchanges, native 128^2")
+{
+	SimpCompactFixture fx(128);
+	ScopedCompactOn compactOn;
+
+	// Two files of 12 facing walkers: west file x=45, east file x=54.
+	// Immutable expected[slot] = the opposite file's start tile.
+	std::vector<Vec2i> expected;
+	for (int y = 40; y <= 51; ++y) {
+		expected.push_back({54, y}); // west file's exchange target
+	}
+	for (int y = 40; y <= 51; ++y) {
+		expected.push_back({45, y}); // east file's exchange target
+	}
+	std::vector<CUnit *> units;
+	for (int y = 40; y <= 51; ++y) {
+		units.push_back(&fx.MakeUnit(0, {45, y}));
+	}
+	for (int y = 40; y <= 51; ++y) {
+		units.push_back(&fx.MakeUnit(0, {54, y}));
+	}
+	REQUIRE(UnitManager->GetUnits().size() == 24);
+
+	// Same-cycle explicit flush-On reciprocal clicks.
+	for (size_t k = 0; k < units.size(); ++k) {
+		CommandMove(*units[k], expected[k], EFlushMode::On, true);
+	}
+
+	// Corridor walls: 40 actual unpassable wall cells at x=44 and x=55,
+	// y=40..59, pinning the exchange to the x45..54 corridor.
+	for (int y = 40; y <= 59; ++y) {
+		Map.Field(44, y)->Flags |= MapFieldUnpassable | MapFieldWall;
+		Map.Field(55, y)->Flags |= MapFieldUnpassable | MapFieldWall;
+	}
+
+	// Per-tick observation: gait contract, unique lawful cells, actual
+	// marked Move finish edges at the exact exchanged click.
+	int finishEdges = 0;
+	int wrongEdges = 0;
+	int exchangeCount = 0;
+	std::vector<bool> finishedOnce(24, false);
+	std::vector<Vec2i> prev;
+	for (const CUnit *u : units) {
+		prev.push_back(u->tilePos);
+	}
+	for (int tick = 0; tick < 1500; ++tick) {
+		fx.RunCyclesObserved(1, units);
+		// Unique lawful cells every tick (no overlap, no double occupancy).
+		for (size_t a = 0; a < units.size(); ++a) {
+			for (size_t b = a + 1; b < units.size(); ++b) {
+				CHECK(units[a]->tilePos != units[b]->tilePos);
+			}
+		}
+		// Same-tick mutual exchange witness for designated partners in
+		// transit: west[k] and east[k] (same row) swap tiles this tick.
+		for (int k = 0; k < 12; ++k) {
+			CUnit *w = units[k];
+			CUnit *e = units[12 + k];
+			if (w->tilePos == prev[12 + k] && e->tilePos == prev[k]
+				&& w->tilePos != e->tilePos) {
+				++exchangeCount;
+				std::printf("EXCHANGE pair k=%d tick=%d west %d,%d <-> east %d,%d\n",
+							k, tick, prev[k].x, prev[k].y, prev[12 + k].x, prev[12 + k].y);
+			}
+		}
+		// Count actual marked Move Finished edges (once per unit).
+		for (size_t k = 0; k < units.size(); ++k) {
+			if (!finishedOnce[k] && units[k]->Orders[0]->Finished) {
+				finishedOnce[k] = true;
+				++finishEdges;
+				if (units[k]->tilePos != expected[k]) {
+					++wrongEdges;
+					std::printf("WRONGEDGE slot=%d at %d,%d expected %d,%d\n",
+								UnitNumber(*units[k]), units[k]->tilePos.x, units[k]->tilePos.y,
+								expected[k].x, expected[k].y);
+				}
+			}
+		}
+		for (size_t k = 0; k < units.size(); ++k) {
+			prev[k] = units[k]->tilePos;
+		}
+	}
+
+	std::printf("TOTALS finishEdges=%d wrongEdges=%d exchangeCount=%d\n",
+				finishEdges, wrongEdges, exchangeCount);
+	CHECK(finishEdges == 24);       // every unit actually finished
+	CHECK(wrongEdges == 0);         // no finish off the exchanged click
+	CHECK(exchangeCount == 12);     // 12 genuine same-tick swaps
+
+	// 120 stable ticks after the exchange: nobody moves.
+	fx.RunCyclesObserved(120, units);
+	for (size_t k = 0; k < units.size(); ++k) {
+		CHECK(RestedOn(*units[k], expected[k]));
+	}
+}
+
 TEST_CASE("SIM.P compact stage 2a: a moving non-partner never enters the pair's tile")
 {
 	SimpCompactFixture fx;

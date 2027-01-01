@@ -457,6 +457,9 @@ std::pair<int, Vec2i> NextPathElement(CUnit &unit)
 	// the next tile's resting occupants must be admitted through the
 	// compact rule; everything else keeps the legacy terrain check.
 	if (!simp::CompactEntryAllowed(unit, unit.tilePos + dir)) {
+		if (simp::CompactStageExchange(unit, unit.tilePos + dir)) {
+			return {simp::DeferredExchange, dir};
+		}
 		// If obstructing unit is moving, wait for a bit.
 		if (output.Fast) {
 			output.Fast--;
@@ -476,6 +479,9 @@ std::pair<int, Vec2i> NextPathElement(CUnit &unit)
 				// SIM.P compact destination: the WAIT-expiry replan check
 				// applies the same one occupancy rule.
 				if (!simp::CompactEntryAllowed(unit, unit.tilePos + dir)) {
+					if (simp::CompactStageExchange(unit, unit.tilePos + dir)) {
+						return {simp::DeferredExchange, dir};
+					}
 					// There may be unit in the way, Astar may allow you to walk onto it.
 					result = PF_UNREACHABLE;
 					dir = {0, 0};
