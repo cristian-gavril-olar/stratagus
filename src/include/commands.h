@@ -74,7 +74,8 @@ extern void CommandDefend(CUnit &unit, CUnit &dest, EFlushMode flush);
 /// Prepare command follow
 extern void CommandFollow(CUnit &unit, CUnit &dest, EFlushMode flush);
 /// Prepare command move
-extern void CommandMove(CUnit &unit, const Vec2i &pos, EFlushMode flush);
+extern void CommandMove(CUnit &unit, const Vec2i &pos, EFlushMode flush,
+						bool humanIntent = false);
 /// Prepare command repair
 extern void CommandRepair(CUnit &unit, const Vec2i &pos, CUnit *dest, EFlushMode flush);
 /// Send auto repair command

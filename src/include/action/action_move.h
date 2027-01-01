@@ -40,7 +40,18 @@ class COrder_Move : public COrder
 public:
 	COrder_Move() : COrder(UnitAction::Move) {}
 
-	std::unique_ptr<COrder> Clone() const override { return std::make_unique<COrder_Move>(*this); }
+	std::unique_ptr<COrder> Clone() const override
+	{
+		// A clone never inherits the human intent or the stall bookkeeping:
+		// cloned orders run the legacy code until explicitly marked again.
+		auto clone = std::make_unique<COrder_Move>(*this);
+		clone->SimpCompactMarked = false;
+		clone->SimpStallStartCycle = 0;
+		clone->SimpReplan30 = false;
+		clone->SimpReplan60 = false;
+		clone->SimpReported120 = false;
+		return clone;
+	}
 
 	bool IsValid() const override;
 
@@ -65,10 +76,14 @@ private:
 	int Range = 0;
 	Vec2i goalPos{-1, -1};
 	bool SimpCompactMarked = false;
-	/// Ticks of the marked order without tile progress (transient, not saved):
-	/// replans at 30 and 60, reports blocked at 120, never claims arrival.
-	int SimpStalledTicks = 0;
+	/// Stall bookkeeping for the marked order (transient, not saved), counted
+	/// by GameCycle so WAIT spans count too: replans at 30 and 60 cycles
+	/// without tile progress, reports blocked at 120, never claims arrival.
+	unsigned long SimpStallStartCycle = 0;
 	Vec2i SimpLastTickPos{-1, -1};
+	bool SimpReplan30 = false;
+	bool SimpReplan60 = false;
+	bool SimpReported120 = false;
 };
 
 //@}

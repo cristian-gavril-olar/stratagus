@@ -32,36 +32,58 @@ namespace simp
 bool CompactActive();
 
 /// Mark an explicit Move order as an eligible compact click. Marks only when
-/// the option is on, the command flushed the queue, the game is single player
-/// and the unit is a plain human-controlled 1x1 land mover.
-void CompactMarkMove(COrder_Move &order, const CUnit &unit, EFlushMode flush);
+/// the explicit human intent is given (default false: Lua, AI, queued and
+/// internal moves never mark), the option is on, the command flushed the
+/// queue, the game is single player and the unit is a plain human-controlled
+/// 1x1 land mover.
+void CompactMarkMove(COrder_Move &order, const CUnit &unit, EFlushMode flush,
+					 bool humanIntent);
 
-/// Record a promoted marked order for allocation. Called at promotion in
-/// actions.cpp; the unit waits one batch before it is allocated.
+/// Record a promoted marked order. The order holds before stepping (no step
+/// runs in the promotion tick) and is allocated at that cycle's end, after
+/// UnitActionsEachCycle. A claim of a replaced order is cancelled at this
+/// point unless the unit physically occupies its tile.
 void CompactNotifyPromotion(const CUnit &unit);
 
+/// True when the unit promoted a marked order in this cycle and must not step
+/// yet (the allocation happens at this cycle's end).
+bool CompactHoldPromoted(const CUnit &unit);
+
 /// Allocation and claim sweep, called after UnitActionsEachCycle. Allocates
-/// reserved tiles for pending claimants and releases claims that are no
-/// longer held (departure, removal, flush of an unoccupied claim).
+/// reserved tiles for pending claimants (retrying unassigned or invalidated
+/// claims every pass) and releases claims that are no longer held (departure,
+/// removal, replacement of an unoccupied reservation).
 void CompactAfterUnitActions();
 
-/// The tile this unit's marked order has reserved, if any.
+/// The tile this unit's marked order has reserved, if any. The claim is bound
+/// to the exact order instance (generation) that owns it.
 std::optional<Vec2i> CompactReservedTile(const CUnit &unit);
 
-/// The one occupancy rule: may the mover step onto `pos` even though living
-/// land units stand there? Only the mover's own reserved tile may be entered
-/// while occupied, only for the terrain-enterable footprint, and only when
-/// every occupant is the single permitted same-owner partner. Every other
-/// cached unit (enemies included, moving or not) blocks as before. Terrain
-/// masks are always preserved.
+/// The one occupancy relaxation: may the mover step onto `pos` even though
+/// living units stand there? Only the mover's own reserved destination may be
+/// entered while occupied, only for the terrain-enterable footprint with
+/// normal masks and diagonal sides, and only for a single live same-owner
+/// same-click opposite-lane partner. Every other occupant blocks exactly as
+/// the legacy rules do: enemies (moving or not), sea units, idle units,
+/// holders.
 bool CompactMayEnterTile(const CUnit &mover, const Vec2i &pos);
 
-/// Entry gate for the adjacent movement checks (both NextPathElement checks,
-/// including the WAIT-expiry replan) and the live MoveToXY assertion.
-/// Unmarked orders and the flag OFF get exactly the legacy UnitCanBeAt
-/// terrain rule. A marked mover keeps the terrain rule but must admit every
-/// resting living land occupant through CompactMayEnterTile; moving occupants
-/// remain the legacy transient cross-through.
+/// A*-side occupancy rule for a marked mover, applied at the cost callback
+/// (goal marking and adjacent fast path): terrain masks and diagonal sides as
+/// vanilla; enemies and sea units block moving or not; resting occupants must
+/// be admitted through CompactMayEnterTile; moving same-owner units keep the
+/// vanilla crossing.
+bool CompactAStarMayCross(const CUnit &mover, const Vec2i &pos);
+
+/// Completion gate for a marked move order: the order may finish only on its
+/// exact own reserved slot, aligned with the order's click, standing still
+/// (Moving 0, IX IY 0), with lawful cache membership including self.
+bool CompactCompletionLegal(const CUnit &unit, const COrder_Move &order);
+
+/// Entry gate re-checked at every step: both NextPathElement checks (including
+/// the WAIT-expiry replan) and the live MoveToXY assertion. Unmarked orders
+/// and the flag OFF get exactly the legacy UnitCanBeAt terrain rule; a marked
+/// mover gets CompactAStarMayCross.
 bool CompactEntryAllowed(const CUnit &mover, const Vec2i &pos);
 
 /// Live assertion used by CUnit::MoveToXY: with the option on, a marked mover

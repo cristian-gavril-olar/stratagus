@@ -459,12 +459,18 @@ static void HandleUnitAction(CUnit &unit)
 			unit.Orders.erase(unit.Orders.begin());
 
 			unit.Wait = 0;
-			// SIM.P compact destination: a promoted marked move waits one
-			// batch, then is allocated after UnitActionsEachCycle.
+			// SIM.P compact destination: a promoted marked order holds before
+			// stepping (no step before its reservation exists) and is
+			// allocated at this cycle's end, after UnitActionsEachCycle.
 			simp::CompactNotifyPromotion(unit);
 			if (IsOnlySelected(unit)) { // update display for new action
 				SelectedUnitChanged();
 			}
+		}
+		// SIM.P compact destination: the freshly promoted marked order does
+		// not step in its promotion tick.
+		if (simp::CompactHoldPromoted(unit)) {
+			return;
 		}
 		if (unit.CurrentResource) {
 			if (unit.Type->ResInfo[unit.CurrentResource] != nullptr) {

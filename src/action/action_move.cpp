@@ -298,13 +298,15 @@ void COrder_Move::Execute(CUnit &unit) /* override */
 	StopWaiting(unit);
 	// FIXME: (mr-russ) Make a reachable goal here with GoalReachable ...
 
-	// SIM.P compact destination: track stall without tile progress.
+	// SIM.P compact destination: stall bookkeeping by GameCycle, so WAIT
+	// spans count too. Any tile progress resets the stall window.
 	if (this->SimpCompactMarked) {
-		if (unit.tilePos == this->SimpLastTickPos) {
-			++this->SimpStalledTicks;
-		} else {
+		if (unit.tilePos != this->SimpLastTickPos) {
 			this->SimpLastTickPos = unit.tilePos;
-			this->SimpStalledTicks = 0;
+			this->SimpStallStartCycle = GameCycle;
+			this->SimpReplan30 = false;
+			this->SimpReplan60 = false;
+			this->SimpReported120 = false;
 		}
 	}
 
@@ -312,15 +314,24 @@ void COrder_Move::Execute(CUnit &unit) /* override */
 		case PF_UNREACHABLE:
 			if (this->SimpCompactMarked) {
 				// No Range growth for a routed move: never finish mid-way
-				// with a false arrival. Wait on the contention, replan the
+				// with a false arrival. Wait on the contention; replan the
 				// path (goalPos stays immutable) after 30 and 60 stalled
-				// ticks, report blocked at 120 and keep waiting.
-				if (this->SimpStalledTicks == 30 || this->SimpStalledTicks == 60) {
-					unit.pathFinderData->output.Length = 0; // forces a replan in NextPathElement
+				// cycles, report blocked at 120 and keep waiting. The
+				// unassigned/invalidated claim is retried by the allocation
+				// pass after UnitActionsEachCycle.
+				const unsigned long stalled = GameCycle - this->SimpStallStartCycle;
+				if (stalled >= 30 && !this->SimpReplan30) {
+					unit.pathFinderData->output.Length = 0; // forces a replan
+					this->SimpReplan30 = true;
 				}
-				if (this->SimpStalledTicks == 120) {
+				if (stalled >= 60 && !this->SimpReplan60) {
+					unit.pathFinderData->output.Length = 0; // forces a replan
+					this->SimpReplan60 = true;
+				}
+				if (stalled >= 120 && !this->SimpReported120) {
 					DebugPrint("SIM.P compact: move blocked without progress (unit %d at %d,%d)\n",
 							   UnitNumber(unit), unit.tilePos.x, unit.tilePos.y);
+					this->SimpReported120 = true;
 				}
 				unit.Wait = 10;
 				break;
@@ -330,6 +341,19 @@ void COrder_Move::Execute(CUnit &unit) /* override */
 			break;
 
 		case PF_REACHED:
+			if (this->SimpCompactMarked) {
+				// Finish only on the exact own reserved slot, aligned with
+				// the order's click, standing still, with lawful cache
+				// membership including self. Anything else keeps waiting and
+				// retrying; arrival is never claimed on a timeout.
+				if (simp::CompactCompletionLegal(unit, *this)) {
+					this->Finished = true;
+				} else {
+					unit.pathFinderData->output.Length = 0; // replan
+					unit.Wait = 10;
+				}
+				break;
+			}
 			this->Finished = true;
 			break;
 

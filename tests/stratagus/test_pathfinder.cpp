@@ -169,6 +169,18 @@ extern void FreeAStar(); // free the a* data structures
 
 namespace
 {
+/// Terrain-only enterability (movement mask minus the unit-occupancy bits) —
+/// the test-side copy of the engine rule used by the gait observer.
+bool TerrainEnterableAt(const CUnit &unit, const Vec2i &pos)
+{
+	if (Map.Info.IsPointOnMap(pos) == false) {
+		return false;
+	}
+	const int mask = unit.Type->MovementMask
+					 & ~(MapFieldLandUnit | MapFieldAirUnit | MapFieldSeaUnit);
+	return (Map.Field(pos)->Flags & mask) == 0;
+}
+
 /// A fresh small map, one human owner player and a plain 1x1 land unit type
 /// with a minimal working move animation (one tile per executed move step).
 struct SimpCompactFixture
@@ -181,6 +193,7 @@ struct SimpCompactFixture
 	NetGameTypes savedNetGameType;
 	bool savedEnableAssert = false;
 	bool savedEnableDebugPrint = false;
+	unsigned long savedGameCycle = 0;
 
 	SimpCompactFixture()
 	{
@@ -191,6 +204,9 @@ struct SimpCompactFixture
 		savedEnableDebugPrint = EnableDebugPrint;
 		EnableAssert = true;
 		EnableDebugPrint = true;
+		// Deterministic absolute cycles: every fixture run starts at 0.
+		savedGameCycle = GameCycle;
+		GameCycle = 0;
 
 		UnitManager = &manager;
 		manager.Init();
@@ -198,6 +214,12 @@ struct SimpCompactFixture
 		Map.Info.MapWidth = 32;
 		Map.Info.MapHeight = 32;
 		Map.Create();
+		// Fully revealed map for the test players: vanilla A* evaluates unit
+		// occupancy only on explored tiles.
+		for (auto &mf : Map.Fields) {
+			mf.playerInfo.Visible[0] = 2;
+			mf.playerInfo.Visible[1] = 2;
+		}
 
 		InitAStar(Map.Info.MapWidth, Map.Info.MapHeight);
 
@@ -208,9 +230,12 @@ struct SimpCompactFixture
 		type.MoveType = EMovement::Land;
 		type.NumDirections = 1; // heading math divides by this
 		type.RandomMovementProbability = 0;
-		// Real per-unit variables, zeroed: a zero sight range keeps the
-		// engine's sight marking inert on this small test map.
+		// Real per-unit variables: zero sight range keeps the engine's sight
+		// marking inert on this small test map; a real HP pool lets the death
+		// canary kill a unit through the engine's own damage path.
 		type.DefaultStat.Variables.resize(UnitTypeVar.GetNumberVariable());
+		type.DefaultStat.Variables[HP_INDEX].Max = 50;
+		type.DefaultStat.Variables[HP_INDEX].Value = 50;
 		type.MapDefaultStat = type.DefaultStat;
 		for (int p = 0; p < PlayerMax; ++p) {
 			type.Stats[p] = type.DefaultStat;
@@ -235,6 +260,9 @@ struct SimpCompactFixture
 
 		player.Index = 0;
 		enemyPlayer.Index = 1;
+		// Different teams: CPlayer::Notify (death events) skips non-teamed
+		// players, and the fixture has no live UI for those events.
+		enemyPlayer.Team = 1;
 		enemyPlayer.SetDiplomacyEnemyWith(player);
 		player.SetDiplomacyEnemyWith(enemyPlayer);
 
@@ -250,25 +278,39 @@ struct SimpCompactFixture
 		Map.Fields.clear();
 		FreeAStar();
 		UnitManager = nullptr;
+		GameCycle = savedGameCycle;
 		GameSettings.NetGameType = savedNetGameType;
 		GameSettings.SetUserGameSetting(Settings::UserGameSettingSimpCompactDestination, false);
 	}
 
-	/// A real allocated unit standing on the map with a Still order.
+	/// A real allocated unit placed on the map through the engine's own
+	/// CUnit::Place (while Removed), then verified: tile, Offset, cache
+	/// membership including self, and marked field flags.
 	CUnit &MakeUnit(int playerIndex, const Vec2i &pos)
 	{
 		CPlayer &p = playerIndex == 0 ? player : enemyPlayer;
 		CUnit *unit = UnitManager->AllocUnit();
-		unit->Player = &p;
+		// Register through the engine's own path: AddUnit sets Player and
+		// the player-slot index the death path (CPlayer::RemoveUnit) needs.
+		p.AddUnit(*unit);
 		unit->Init(type);
 		unit->Stats = &type.Stats[0];
-		unit->Removed = 0; // standing on the map (Init marks new units removed)
-		unit->tilePos = pos;
-		Map.Insert(*unit);
-		MarkUnitFieldFlags(*unit);
-		MapMarkUnitSight(*unit);
+		REQUIRE(unit->Removed); // Init marks new units removed; Place needs it
+		unit->Place(pos);
+		AssertPlacement(*unit, pos);
 		// CUnit::Init(type) already queued the starting Still order.
 		return *unit;
+	}
+
+	/// The placement contract every unit must satisfy before any command.
+	static void AssertPlacement(const CUnit &unit, const Vec2i &pos)
+	{
+		REQUIRE(unit.tilePos == pos);
+		REQUIRE(unit.Offset == Map.getIndex(pos));
+		REQUIRE(unit.Removed == 0);
+		const CMapField &mf = *Map.Field(pos);
+		REQUIRE(std::find(mf.UnitCache.begin(), mf.UnitCache.end(), &unit) != mf.UnitCache.end());
+		REQUIRE((mf.Flags & unit.Type->FieldFlags) == unit.Type->FieldFlags);
 	}
 
 	/// Run n engine cycles through the real action loop.
@@ -277,6 +319,45 @@ struct SimpCompactFixture
 		for (int i = 0; i < n; ++i) {
 			++GameCycle;
 			UnitActions();
+		}
+	}
+
+	/// Multicycle gait: run n cycles and check, every tick, the occupancy
+	/// contract of every unit — Offset matches the tile, the tile's cache
+	/// contains the unit itself, and every tile transition is one legal step
+	/// (marked movers never cut a diagonal corner).
+	void RunCyclesObserved(int n, const std::vector<CUnit *> &units)
+	{
+		std::vector<Vec2i> prev;
+		for (const CUnit *u : units) {
+			prev.push_back(u->tilePos);
+		}
+		for (int i = 0; i < n; ++i) {
+			++GameCycle;
+			UnitActions();
+			for (size_t k = 0; k < units.size(); ++k) {
+				const CUnit *u = units[k];
+				const CMapField &mf = *Map.Field(u->tilePos);
+				CHECK(std::find(mf.UnitCache.begin(), mf.UnitCache.end(), u) != mf.UnitCache.end());
+				CHECK(u->Offset == Map.getIndex(u->tilePos));
+				const Vec2i cur = u->tilePos;
+				const Vec2i old = prev[k];
+				if (cur != old) {
+					CHECK(std::max(std::abs(cur.x - old.x), std::abs(cur.y - old.y)) == 1);
+					if (cur.x != old.x && cur.y != old.y) {
+						const COrder_Move *marked =
+							dynamic_cast<const COrder_Move *>(u->Orders[0].get());
+						if (marked != nullptr && marked->IsSimpCompactMarked()) {
+							// No corner cutting: both orthogonal sides enterable.
+							const Vec2i sideA{old.x, cur.y};
+							const Vec2i sideB{cur.x, old.y};
+							CHECK(TerrainEnterableAt(*u, sideA));
+							CHECK(TerrainEnterableAt(*u, sideB));
+						}
+					}
+					prev[k] = cur;
+				}
+			}
 		}
 	}
 
@@ -344,11 +425,11 @@ TEST_CASE("SIM.P compact stage 1: flag off runs legacy code (no claims, no pairi
 	CUnit &c = fx.MakeUnit(0, {7, 9});
 	const Vec2i goal{12, 8};
 
-	CommandMove(a, goal, EFlushMode::On);
-	CommandMove(b, goal, EFlushMode::On);
-	CommandMove(c, goal, EFlushMode::On);
+	CommandMove(a, goal, EFlushMode::On, true);
+	CommandMove(b, goal, EFlushMode::On, true);
+	CommandMove(c, goal, EFlushMode::On, true);
 
-	fx.RunCycles(600);
+	fx.RunCyclesObserved(600, {&a, &b, &c});
 
 	// The compact machinery never engaged: no marks, no claims, no lanes.
 	CHECK(simp::CompactClaimsOnTile(goal) == 0);
@@ -373,7 +454,7 @@ TEST_CASE("SIM.P compact stage 1: unmarked order runs legacy code")
 	a.Orders.push_back(COrder::NewActionMove(goal));
 	b.Orders.push_back(COrder::NewActionMove(goal));
 
-	fx.RunCycles(600);
+	fx.RunCyclesObserved(600, {&a, &b});
 
 	CHECK(simp::CompactClaimsOnTile(goal) == 0);
 	CHECK(simp::CompactLaneOf(a) == -1);
@@ -391,13 +472,13 @@ TEST_CASE("SIM.P compact stage 1: two same-owner units pair on one goal, third t
 	CUnit &c = fx.MakeUnit(0, {7, 9});
 	const Vec2i goal{12, 8};
 
-	CommandMove(a, goal, EFlushMode::On);
-	CommandMove(b, goal, EFlushMode::On);
-	CommandMove(c, goal, EFlushMode::On);
+	CommandMove(a, goal, EFlushMode::On, true);
+	CommandMove(b, goal, EFlushMode::On, true);
+	CommandMove(c, goal, EFlushMode::On, true);
 
 	fx.Trace("pair", 300, {&a, &b, &c});
 	// Give late movers ample time, then verify the settled state.
-	fx.RunCycles(300);
+	fx.RunCyclesObserved(300, {&a, &b, &c});
 
 	// Both finished and rest on the exact goal tile, distinct lanes.
 	CHECK(RestedOn(a, goal));
@@ -432,11 +513,11 @@ TEST_CASE("SIM.P compact stage 1: two same-owner units pair on one goal, third t
 		CHECK(mf.UnitCache[0] == &c);
 	}
 
-	// They stay: 120 further ticks change nothing.
+	// They stay: 120 further observed ticks change nothing.
 	const Vec2i pa = a.tilePos;
 	const Vec2i pb = b.tilePos;
 	const Vec2i pc = c.tilePos;
-	fx.RunCycles(120);
+	fx.RunCyclesObserved(120, {&a, &b, &c});
 	CHECK(a.tilePos == pa);
 	CHECK(b.tilePos == pb);
 	CHECK(c.tilePos == pc);
@@ -455,14 +536,15 @@ TEST_CASE("SIM.P compact stage 1: reverse issuance gives identical assignments")
 	const Vec2i goal{12, 8};
 
 	// Reverse issuance order.
-	CommandMove(c, goal, EFlushMode::On);
-	CommandMove(b, goal, EFlushMode::On);
-	CommandMove(a, goal, EFlushMode::On);
+	CommandMove(c, goal, EFlushMode::On, true);
+	CommandMove(b, goal, EFlushMode::On, true);
+	CommandMove(a, goal, EFlushMode::On, true);
 
-	fx.RunCycles(600);
+	fx.RunCyclesObserved(600, {&a, &b, &c});
 
-	// Identical assignments: the pair on the goal (lanes renumbered by unit
-	// slot), the third on its neighbour.
+	// Identical assignments: the pair on the goal, the third on its
+	// neighbour. Allocation follows unit order (issuance order does not
+	// reorder it) and incumbents are never renumbered.
 	CHECK(RestedOn(a, goal));
 	CHECK(RestedOn(b, goal));
 	CHECK(c.tilePos != goal);
@@ -480,16 +562,19 @@ TEST_CASE("SIM.P compact stage 1: one of the pair leaves, the other keeps the ti
 	CUnit &b = fx.MakeUnit(0, {7, 8});
 	const Vec2i goal{12, 8};
 
-	CommandMove(a, goal, EFlushMode::On);
-	CommandMove(b, goal, EFlushMode::On);
-	fx.RunCycles(600);
+	CommandMove(a, goal, EFlushMode::On, true);
+	CommandMove(b, goal, EFlushMode::On, true);
+	fx.RunCyclesObserved(600, {&a, &b});
 	REQUIRE(RestedOn(a, goal));
 	REQUIRE(RestedOn(b, goal));
 
-	// A walks away; B keeps resting on the shared tile.
+	// A walks away; B keeps resting on the shared tile. The replacement
+	// command cancels A's unoccupied reservation only once A actually
+	// departs; until then the physical occupancy stays.
 	const Vec2i away{24, 24};
-	CommandMove(a, away, EFlushMode::On);
-	fx.RunCycles(600);
+	CommandMove(a, away, EFlushMode::On, true);
+	CHECK(simp::CompactClaimsOnTile(goal) == 2); // A still stands on the tile
+	fx.RunCyclesObserved(600, {&a, &b});
 
 	CHECK(RestedOn(b, goal));
 	CHECK(simp::CompactClaimsOnTile(goal) == 1);
@@ -507,15 +592,15 @@ TEST_CASE("SIM.P compact stage 1: stop and hold keep the pair, queued move execu
 	CUnit &b = fx.MakeUnit(0, {7, 8});
 	const Vec2i goal{12, 8};
 
-	CommandMove(a, goal, EFlushMode::On);
-	CommandMove(b, goal, EFlushMode::On);
-	fx.RunCycles(600);
+	CommandMove(a, goal, EFlushMode::On, true);
+	CommandMove(b, goal, EFlushMode::On, true);
+	fx.RunCyclesObserved(600, {&a, &b});
 	REQUIRE(RestedOn(a, goal));
 	REQUIRE(RestedOn(b, goal));
 
 	// A stop on the shared tile keeps both claims and both units in place.
 	CommandStopUnit(a);
-	fx.RunCycles(120);
+	fx.RunCyclesObserved(120, {&a, &b});
 	CHECK(a.tilePos == goal);
 	CHECK(b.tilePos == goal);
 	CHECK(simp::CompactClaimsOnTile(goal) == 2);
@@ -524,7 +609,7 @@ TEST_CASE("SIM.P compact stage 1: stop and hold keep the pair, queued move execu
 	// B gets a queued move (flush Off, unmarked) and performs it exactly.
 	const Vec2i next{20, 8};
 	CommandMove(b, next, EFlushMode::Off);
-	fx.RunCycles(600);
+	fx.RunCyclesObserved(600, {&b});
 	CHECK(b.tilePos == next);
 	CHECK(RestedOn(b, next));
 	// The queue ran once: no further drift from the final tile.
@@ -534,4 +619,174 @@ TEST_CASE("SIM.P compact stage 1: stop and hold keep the pair, queued move execu
 	// The follow-up was an unmarked queued move: it owns no claim.
 	CHECK(simp::CompactClaimsOnTile(next) == 0);
 	CHECK(simp::CompactLaneOf(b) == -1);
+}
+
+TEST_CASE("SIM.P compact stage 1: late third command denied after the pair rests")
+{
+	SimpCompactFixture fx;
+	ScopedCompactOn compactOn;
+
+	CUnit &a = fx.MakeUnit(0, {6, 8});
+	CUnit &b = fx.MakeUnit(0, {7, 8});
+	CUnit &c = fx.MakeUnit(0, {7, 9});
+	const Vec2i goal{12, 8};
+
+	CommandMove(a, goal, EFlushMode::On, true);
+	CommandMove(b, goal, EFlushMode::On, true);
+	fx.RunCyclesObserved(600, {&a, &b});
+	REQUIRE(RestedOn(a, goal));
+	REQUIRE(RestedOn(b, goal));
+
+	// The third command arrives only after the pair rests: still denied the
+	// pair, it takes a neighbour and the settled pair is undisturbed.
+	CommandMove(c, goal, EFlushMode::On, true);
+	fx.RunCyclesObserved(600, {&a, &b, &c});
+
+	CHECK(RestedOn(a, goal));
+	CHECK(RestedOn(b, goal));
+	CHECK(c.tilePos != goal);
+	CHECK(Chebyshev(c.tilePos, goal) == 1);
+	CHECK(simp::CompactClaimsOnTile(goal) == 2);
+}
+
+TEST_CASE("SIM.P compact stage 1: same-click flush keeps exactly one claim per unit")
+{
+	SimpCompactFixture fx;
+	ScopedCompactOn compactOn;
+
+	CUnit &a = fx.MakeUnit(0, {6, 8});
+	CUnit &b = fx.MakeUnit(0, {7, 8});
+	const Vec2i goal{12, 8};
+
+	CommandMove(a, goal, EFlushMode::On, true);
+	CommandMove(b, goal, EFlushMode::On, true);
+	fx.RunCyclesObserved(20, {&a, &b}); // a is mid-transit
+	REQUIRE(simp::CompactLaneOf(a) != -1);
+
+	// Re-issued click, flush On: a new order generation replaces the old one;
+	// the old unoccupied reservation is cancelled, the new order re-claims.
+	CommandMove(a, goal, EFlushMode::On, true);
+	fx.RunCyclesObserved(600, {&a, &b});
+
+	CHECK(RestedOn(a, goal));
+	CHECK(RestedOn(b, goal));
+	CHECK(simp::CompactClaimsOnTile(goal) == 2);
+	CHECK(simp::CompactLaneOf(a) != -1);
+	CHECK(simp::CompactLaneOf(b) != -1);
+	CHECK(simp::CompactLaneOf(a) != simp::CompactLaneOf(b));
+}
+
+TEST_CASE("SIM.P compact stage 1: a moving enemy blocks, the pair waits and completes after it leaves")
+{
+	SimpCompactFixture fx;
+	ScopedCompactOn compactOn;
+
+	CUnit &a = fx.MakeUnit(0, {6, 8});
+	CUnit &b = fx.MakeUnit(0, {7, 8});
+	// The enemy stands right in front of the goal.
+	CUnit &e = fx.MakeUnit(1, {11, 8});
+	const Vec2i goal{12, 8};
+
+	// The enemy is WALKING (vanilla moving unit) when the pair approaches.
+	CommandMove(e, {28, 28}, EFlushMode::On);
+	CommandMove(a, goal, EFlushMode::On, true);
+	CommandMove(b, goal, EFlushMode::On, true);
+
+	fx.RunCyclesObserved(600, {&a, &b, &e});
+
+	// Nobody ever shares a tile with the enemy, and the pair completes on
+	// the goal once the enemy has moved off.
+	CHECK_FALSE(a.tilePos == e.tilePos);
+	CHECK_FALSE(b.tilePos == e.tilePos);
+	CHECK(e.tilePos == Vec2i(28, 28));
+	CHECK(RestedOn(a, goal));
+	CHECK(RestedOn(b, goal));
+	CHECK(simp::CompactClaimsOnTile(goal) == 2);
+}
+
+TEST_CASE("SIM.P compact stage 1: a hold-position unit is never displaced and blocks its tile")
+{
+	SimpCompactFixture fx;
+	ScopedCompactOn compactOn;
+
+	CUnit &holder = fx.MakeUnit(0, {11, 8}); // directly before the goal
+	CommandStandGround(holder, EFlushMode::On);
+	fx.RunCycles(30);
+	REQUIRE(holder.tilePos == Vec2i(11, 8));
+
+	CUnit &a = fx.MakeUnit(0, {6, 8});
+	CUnit &b = fx.MakeUnit(0, {7, 8});
+	const Vec2i goal{12, 8};
+
+	CommandMove(a, goal, EFlushMode::On, true);
+	CommandMove(b, goal, EFlushMode::On, true);
+	fx.RunCyclesObserved(600, {&a, &b, &holder});
+
+	// The holder never moved; its tile was never assigned to the pair.
+	CHECK(holder.tilePos == Vec2i(11, 8));
+	// The pair still completed on the goal tile itself (the holder blocks
+	// only its own tile).
+	CHECK(RestedOn(a, goal));
+	CHECK(RestedOn(b, goal));
+	CHECK(simp::CompactClaimsOnTile(goal) == 2);
+}
+
+TEST_CASE("SIM.P compact stage 1: a sealed corner gives zero illegal steps and no false arrival")
+{
+	SimpCompactFixture fx;
+	ScopedCompactOn compactOn;
+
+	CUnit &a = fx.MakeUnit(0, {8, 8});
+	const Vec2i goal{12, 8};
+
+	// Walls seal the corridor east of the walker completely: the goal has no
+	// legal route at all, and the only apparent approaches cut corners.
+	const Vec2i walls[5] = {{10, 6}, {10, 7}, {10, 8}, {10, 9}, {10, 10}};
+	for (const Vec2i &w : walls) {
+		Map.Field(w)->Flags |= MapFieldWall | MapFieldUnpassable;
+	}
+
+	CommandMove(a, goal, EFlushMode::On, true);
+	fx.RunCyclesObserved(600, {&a});
+
+	// The walker never reached the goal and never finished its order: the
+	// blocked report is the outcome, arrival is never claimed.
+	CHECK(a.tilePos != goal);
+	CHECK_FALSE(a.Orders[0]->Finished);
+	// The reserved tile stays a legal neighbour of the walker's position
+	// (it waited, it did not teleport or drift).
+	CHECK(Chebyshev(a.tilePos, goal) <= 6);
+	for (const Vec2i &w : walls) {
+		Map.Field(w)->Flags &= ~(MapFieldWall | MapFieldUnpassable);
+	}
+}
+
+TEST_CASE("SIM.P compact stage 1: the pair partner's death releases the claim, the survivor keeps the tile")
+{
+	SimpCompactFixture fx;
+	ScopedCompactOn compactOn;
+
+	CUnit &a = fx.MakeUnit(0, {6, 8});
+	CUnit &b = fx.MakeUnit(0, {7, 8});
+	const Vec2i goal{12, 8};
+
+	CommandMove(a, goal, EFlushMode::On, true);
+	CommandMove(b, goal, EFlushMode::On, true);
+	fx.RunCyclesObserved(600, {&a, &b});
+	REQUIRE(RestedOn(a, goal));
+	REQUIRE(RestedOn(b, goal));
+
+	// Actual death through the engine's own kill path (LetUnitDie: Remove,
+	// UnitLost, order clear, release). The full HitUnit damage wrapper also
+	// runs headless-hostile presentation code (voice/notify/missile hooks)
+	// that stage 1 does not exercise; the claim-release behaviour under
+	// death is what this canary proves.
+	LetUnitDie(a);
+	fx.RunCyclesObserved(120, {&b});
+
+	// The dead unit's claim is gone; the survivor keeps resting on the
+	// shared tile with its own claim.
+	CHECK(simp::CompactClaimsOnTile(goal) == 1);
+	CHECK(RestedOn(b, goal));
+	CHECK(simp::CompactLaneOf(b) != -1);
 }

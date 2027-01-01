@@ -250,11 +250,15 @@ void CommandFollow(CUnit &unit, CUnit &dest, EFlushMode flush)
 /**
 **  Move unit to new position
 **
-**  @param unit   pointer to unit.
-**  @param pos    map position to move to.
-**  @param flush  If On, flush command queue.
+**  @param unit         pointer to unit.
+**  @param pos          map position to move to.
+**  @param flush        If On, flush command queue.
+**  @param humanIntent  Explicit human move intent (default false). Only
+**                      explicit single-player flush-On human ground moves are
+**                      eligible for the SIM.P compact destination marking;
+**                      Lua, AI, queued and internal moves never mark.
 */
-void CommandMove(CUnit &unit, const Vec2i &pos, EFlushMode flush)
+void CommandMove(CUnit &unit, const Vec2i &pos, EFlushMode flush, bool humanIntent)
 {
 	Assert(Map.Info.IsPointOnMap(pos));
 
@@ -274,9 +278,8 @@ void CommandMove(CUnit &unit, const Vec2i &pos, EFlushMode flush)
 	}
 	*order = COrder::NewActionMove(pos);
 	if (auto *moveOrder = dynamic_cast<COrder_Move *>(order->get())) {
-		// SIM.P compact destination: mark only eligible explicit commands
-		// (single player, plain human ground move, flush On, option on).
-		simp::CompactMarkMove(*moveOrder, unit, flush);
+		// SIM.P compact destination: mark only explicit eligible commands.
+		simp::CompactMarkMove(*moveOrder, unit, flush, humanIntent);
 	}
 	ClearSavedAction(unit);
 }

@@ -3408,6 +3408,9 @@ void CleanUnits()
 	//  Free memory for all units in unit table.
 	std::vector<CUnit *> units(UnitManager->GetUnits());
 
+	// SIM.P compact destination: no claim survives a unit-table reset.
+	simp::CompactClean();
+
 	for (CUnit *unit : units) {
 		if (unit == nullptr) {
 			continue;
