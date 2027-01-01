@@ -38,9 +38,11 @@
 #include "actions.h"
 #include "action/action_built.h"
 #include "action/action_build.h"
+#include "action/action_move.h"
 #include "action/action_research.h"
 #include "action/action_train.h"
 #include "action/action_upgradeto.h"
+#include "action/simp_compact.h"
 #include "commands.h"
 #include "map.h"
 #include "pathfinder.h"
@@ -271,6 +273,11 @@ void CommandMove(CUnit &unit, const Vec2i &pos, EFlushMode flush)
 		}
 	}
 	*order = COrder::NewActionMove(pos);
+	if (auto *moveOrder = dynamic_cast<COrder_Move *>(order->get())) {
+		// SIM.P compact destination: mark only eligible explicit commands
+		// (single player, plain human ground move, flush On, option on).
+		simp::CompactMarkMove(*moveOrder, unit, flush);
+	}
 	ClearSavedAction(unit);
 }
 

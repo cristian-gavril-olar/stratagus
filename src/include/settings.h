@@ -226,6 +226,13 @@ ENUM_CLASS FieldOfViewTypes : uint8_t {
 **
 */
 struct Settings {
+	/// Index of this bit in UserGameSettings (see GetUserGameSetting).
+	/// The SIM.P compact-destination option (default OFF): same-owner units
+	/// with explicit flush-On single-player human ground Move commands to one
+	/// click may pair onto the reserved tile in distinct lanes. Unmarked
+	/// commands and the flag OFF run the legacy code.
+	static constexpr unsigned UserGameSettingSimpCompactDestination = 0;
+
 	NetGameTypes NetGameType = NetGameTypes::Unset;   /// Multiplayer or single player
 
 	//  Individual presets:

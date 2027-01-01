@@ -38,6 +38,7 @@
 #include "unit.h"
 
 #include "action/action_attack.h"
+#include "action/simp_compact.h"
 #include "actions.h"
 #include "ai.h"
 #include "animation.h"
@@ -1088,7 +1089,10 @@ void CUnit::MoveToXY(const Vec2i &pos)
 	Map.Remove(*this);
 	UnmarkUnitFieldFlags(*this);
 
-	Assert(UnitCanBeAt(*this, pos));
+	// SIM.P compact destination: a marked mover may enter its reserved tile
+	// beside its permitted partner; every other entry keeps UnitCanBeAt.
+	Assert(UnitCanBeAt(*this, pos) || simp::CompactEntryAllowed(*this, pos));
+	simp::CompactAssertEntry(*this, pos);
 	// Move the unit.
 	UnitInXY(*this, pos);
 

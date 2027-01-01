@@ -111,6 +111,7 @@ set(action_SRCS
 	src/action/action_upgradeto.cpp
 	src/action/actions.cpp
 	src/action/command.cpp
+	src/action/simp_compact.cpp
 )
 source_group(action FILES ${action_SRCS})
 
@@ -552,6 +553,7 @@ set(stratagus_tests_SRCS
 	tests/stratagus/test_luacallback.cpp
 	tests/stratagus/test_missile_fire.cpp
 	tests/stratagus/test_missile_null_units.cpp
+	tests/stratagus/test_pathfinder.cpp
 	tests/stratagus/test_simp_destslot.cpp
 	tests/stratagus/test_resource_cleanup.cpp
 	tests/stratagus/test_select_area.cpp

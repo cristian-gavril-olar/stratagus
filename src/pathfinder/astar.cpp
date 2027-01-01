@@ -54,6 +54,7 @@
 #include "tileset.h"
 #include "unit.h"
 #include "unit_find.h"
+#include "action/simp_compact.h"
 
 #if defined(DEBUG_ASTAR)
 # include "font.h"
@@ -566,6 +567,13 @@ static int CostMoveToCallBack_Default(unsigned int index, const CUnit &unit)
 				}
 				if (goal->Moving)  {
 					// moving unit are crossable
+					cost += AStarMovingUnitCrossingCost;
+				} else if (simp::CompactMayEnterTile(unit,
+							Vec2i(static_cast<int>(index % AStarMapWidth),
+								  static_cast<int>(index / AStarMapWidth)))) {
+					// SIM.P compact destination: a marked mover entering its
+					// reserved tile beside its single permitted partner
+					// crosses at the moving-unit cost.
 					cost += AStarMovingUnitCrossingCost;
 				} else {
 					// for non moving unit Always Fail unless goal is unit, or unit can attack the target

@@ -53,9 +53,22 @@ public:
 	void UpdatePathFinderData(PathFinderInput &input) override;
 	const Vec2i GetGoalPos() const override;
 
+	/// SIM.P compact destination: this order was marked by CommandMove as an
+	/// eligible explicit single-player flush-On human ground Move click
+	/// (default OFF; unmarked orders run the legacy code). The mark lives on
+	/// the order; slot ownership lives in the simp compact registry keyed by
+	/// the owning unit slot, so a cloned order never inherits ownership.
+	bool IsSimpCompactMarked() const { return SimpCompactMarked; }
+	void SetSimpCompactMarked(bool marked) { SimpCompactMarked = marked; }
+
 private:
 	int Range = 0;
 	Vec2i goalPos{-1, -1};
+	bool SimpCompactMarked = false;
+	/// Ticks of the marked order without tile progress (transient, not saved):
+	/// replans at 30 and 60, reports blocked at 120, never claims arrival.
+	int SimpStalledTicks = 0;
+	Vec2i SimpLastTickPos{-1, -1};
 };
 
 //@}

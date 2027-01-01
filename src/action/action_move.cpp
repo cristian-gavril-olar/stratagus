@@ -39,6 +39,7 @@
 
 #include "ai.h"
 #include "animation.h"
+#include "action/simp_compact.h"
 #include "interface.h"
 #include "iolib.h"
 #include "map.h"
@@ -117,11 +118,21 @@ PixelPos COrder_Move::Show(const CViewport &vp, const PixelPos &lastScreenPos) c
 void COrder_Move::UpdatePathFinderData(PathFinderInput &input) /* override */
 {
 	const Vec2i tileSize(0, 0);
-	input.SetGoal(this->goalPos, tileSize);
 
+	Vec2i target = this->goalPos;
 	int distance = this->Range;
+	// SIM.P compact destination: the pathfinder targets the reserved tile at
+	// range zero; the clicked goalPos stays immutable on the order.
+	if (this->SimpCompactMarked && input.GetUnit() != nullptr) {
+		if (const std::optional<Vec2i> reserved = simp::CompactReservedTile(*input.GetUnit())) {
+			target = *reserved;
+			distance = 0;
+		}
+	}
+	input.SetGoal(target, tileSize);
+
 	if (GameSettings.Inside) {
-		CheckObstaclesBetweenTiles(input.GetUnitPos(), this->HasGoal() ? this->GetGoal()->tilePos : this->goalPos, MapFieldRocks | MapFieldForest, &distance);
+		CheckObstaclesBetweenTiles(input.GetUnitPos(), this->HasGoal() ? this->GetGoal()->tilePos : target, MapFieldRocks | MapFieldForest, &distance);
 	}
 	input.SetMaxRange(distance);
 	input.SetMinRange(0);
@@ -287,8 +298,33 @@ void COrder_Move::Execute(CUnit &unit) /* override */
 	StopWaiting(unit);
 	// FIXME: (mr-russ) Make a reachable goal here with GoalReachable ...
 
+	// SIM.P compact destination: track stall without tile progress.
+	if (this->SimpCompactMarked) {
+		if (unit.tilePos == this->SimpLastTickPos) {
+			++this->SimpStalledTicks;
+		} else {
+			this->SimpLastTickPos = unit.tilePos;
+			this->SimpStalledTicks = 0;
+		}
+	}
+
 	switch (DoActionMove(unit)) { // reached end-point?
 		case PF_UNREACHABLE:
+			if (this->SimpCompactMarked) {
+				// No Range growth for a routed move: never finish mid-way
+				// with a false arrival. Wait on the contention, replan the
+				// path (goalPos stays immutable) after 30 and 60 stalled
+				// ticks, report blocked at 120 and keep waiting.
+				if (this->SimpStalledTicks == 30 || this->SimpStalledTicks == 60) {
+					unit.pathFinderData->output.Length = 0; // forces a replan in NextPathElement
+				}
+				if (this->SimpStalledTicks == 120) {
+					DebugPrint("SIM.P compact: move blocked without progress (unit %d at %d,%d)\n",
+							   UnitNumber(unit), unit.tilePos.x, unit.tilePos.y);
+				}
+				unit.Wait = 10;
+				break;
+			}
 			// Some tries to reach the goal
 			this->Range++;
 			break;
@@ -298,16 +334,23 @@ void COrder_Move::Execute(CUnit &unit) /* override */
 			break;
 
 		case PF_WAIT:
-		{
-			const CUnit *blocker = UnitOnMapTile(this->goalPos, unit.Type->MoveType);
-			if (blocker) {
-				const int distToBlocker = MapDistanceBetweenTypes(*(unit.Type), unit.tilePos, *(blocker->Type), blocker->tilePos);
-				if (distToBlocker == 1 && (unit.IsEnemy(*blocker) || blocker->Moving == 0)) {
-					unit.Wait = 0;
-					this->Finished = true;
+			if (this->SimpCompactMarked) {
+				// Adjacent-blocker completion is bypassed for a routed move:
+				// the mover waits for its reserved tile instead of finishing
+				// next to it.
+				break;
+			}
+			{
+				const CUnit *blocker = UnitOnMapTile(this->goalPos, unit.Type->MoveType);
+				if (blocker) {
+					const int distToBlocker = MapDistanceBetweenTypes(*(unit.Type), unit.tilePos, *(blocker->Type), blocker->tilePos);
+					if (distToBlocker == 1 && (unit.IsEnemy(*blocker) || blocker->Moving == 0)) {
+						unit.Wait = 0;
+						this->Finished = true;
+					}
 				}
 			}
-		}	break;
+			break;
 		default:
 			break;
 	}

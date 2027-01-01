@@ -53,6 +53,7 @@
 #include "action/action_train.h"
 #include "action/action_unload.h"
 #include "action/action_upgradeto.h"
+#include "action/simp_compact.h"
 #include "animation/animation_die.h"
 #include "commands.h"
 #include "game.h"
@@ -458,6 +459,9 @@ static void HandleUnitAction(CUnit &unit)
 			unit.Orders.erase(unit.Orders.begin());
 
 			unit.Wait = 0;
+			// SIM.P compact destination: a promoted marked move waits one
+			// batch, then is allocated after UnitActionsEachCycle.
+			simp::CompactNotifyPromotion(unit);
 			if (IsOnlySelected(unit)) { // update display for new action
 				SelectedUnitChanged();
 			}
@@ -783,6 +787,9 @@ void UnitActions()
 	}
 	// Do all actions
 	UnitActionsEachCycle(units);
+	// SIM.P compact destination: allocate reserved destination slots and
+	// sweep released claims after the cycle's unit actions.
+	simp::CompactAfterUnitActions();
 	EndSyncDebugCycle();
 }
 
