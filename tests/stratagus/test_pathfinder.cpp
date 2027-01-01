@@ -930,7 +930,7 @@ TEST_CASE("SIM.P compact stage 2a: group of 18 pairs up on one click within radi
 	}
 }
 
-TEST_CASE("SIM.P compact stage 2a: repeat and reverse issuance give identical assignments")
+TEST_CASE("SIM.P compact stage 2a: repeat, rank-mirrored creation and reversed issuance give identical assignments")
 {
 	const Vec2i goal{60, 48};
 	std::vector<Vec2i> starts;
@@ -975,11 +975,11 @@ TEST_CASE("SIM.P compact stage 2a: repeat and reverse issuance give identical as
 	REQUIRE(traceA.size() == traceB.size());
 	CHECK(traceA == traceB);
 
-	// Reverse issuance: the same 18 starts, commanded in reverse order. The
-	// deterministic allocator (claimants in UnitNumber order, rings outward,
-	// y then x, pair join before a new cell) hands the k-th claimant the
-	// k-th assignment, so the reversed issuance mirrors the assignment per
-	// start position and the settled 9-tile pair block is identical.
+	// Rank-mirrored creation: the same 18 starts placed in reverse order
+	// (the UnitNumber <-> start mapping is reversed). The deterministic
+	// allocator hands claimant rank k the k-th assignment, so each start's
+	// claimed tile in this run is the forward run's assignment of the
+	// rank-mirrored start.
 	std::map<std::pair<int, int>, Vec2i> assignmentR;
 	{
 		SimpCompactFixture fx(128);
@@ -1008,6 +1008,33 @@ TEST_CASE("SIM.P compact stage 2a: repeat and reverse issuance give identical as
 		for (size_t k = 0; k < n; ++k) {
 			CHECK(assignmentR[{starts[k].x, starts[k].y}]
 				  == assignmentA[{starts[n - 1 - k].x, starts[n - 1 - k].y}]);
+		}
+	}
+
+	// Reversed issuance: identical creation and starts as run A (same
+	// slots, same roster), but the CommandMove calls are ISSUED in
+	// reversed vector order. The allocator sorts claimants by
+	// UnitNumber and the commands touch only their own unit, so
+	// issuance order must not matter: the per-tick trace and the
+	// per-ID final assignments are identical to run A.
+	std::vector<std::vector<Vec2i>> traceI;
+	{
+		SimpCompactFixture fx(128);
+		ScopedCompactOn compactOn;
+		std::vector<CUnit *> units;
+		for (const Vec2i &s : starts) {
+			units.push_back(&fx.MakeUnit(0, s));
+		}
+		for (auto it = units.rbegin(); it != units.rend(); ++it) {
+			CommandMove(**it, goal, EFlushMode::On, true);
+		}
+		fx.RunCyclesObserved(1800, units, &traceI);
+		REQUIRE(traceI.size() == traceA.size());
+		CHECK(traceI == traceA);
+		for (size_t k = 0; k < starts.size(); ++k) {
+			const std::optional<Vec2i> claimed = simp::CompactHeldTileOf(*units[k]);
+			REQUIRE(claimed.has_value());
+			CHECK(*claimed == assignmentA[{starts[k].x, starts[k].y}]);
 		}
 	}
 	std::map<std::pair<int, int>, int> occupancy;
