@@ -547,7 +547,16 @@ static int CostMoveToCallBack_Default(unsigned int index, const CUnit &unit)
 		int i = w;
 		do {
 			const int flag = mf->Flags & mask;
-			if (flag && (AStarKnowUnseenTerrain || mf->playerInfo.IsExplored(*unit.Player))) {
+			// SIM.P compact: a marked mover's occupancy rule is judged on
+			// EVERY tile — the exploration gate must not hide resting pairs
+			// or moving units (all blockers except the one permitted partner
+			// on the mover's bound destination). The A* cost stays separate
+			// from the live entry gate, which rechecks the full cache at
+			// finish.
+			const bool compactMarked = simp::CompactMarkedMover(unit);
+			if (flag && (compactMarked
+						 || AStarKnowUnseenTerrain
+						 || mf->playerInfo.IsExplored(*unit.Player))) {
 				if (flag & ~(MapFieldLandUnit | MapFieldAirUnit | MapFieldSeaUnit)) {
 					// we can't cross fixed units and other unpassable things
 #ifdef DEBUG

@@ -361,7 +361,27 @@ void COrder_Move::Execute(CUnit &unit) /* override */
 			if (this->SimpCompactMarked) {
 				// Adjacent-blocker completion is bypassed for a routed move:
 				// the mover waits for its reserved tile instead of finishing
-				// next to it.
+				// next to it. A live-blocked step feeds the same stall
+				// machinery as an unreachable goal — the path was computed
+				// before the blocker arrived, so a stall must force a replan
+				// (the claim stays bound to the immutable click; the replan
+				// routes around the new occupant). Never finish mid-way and
+				// never claim arrival on a timeout.
+				const unsigned long stalled = GameCycle - this->SimpStallStartCycle;
+				if (stalled >= 30 && !this->SimpReplan30) {
+					unit.pathFinderData->output.Length = 0; // forces a replan
+					this->SimpReplan30 = true;
+				}
+				if (stalled >= 60 && !this->SimpReplan60) {
+					unit.pathFinderData->output.Length = 0; // forces a replan
+					this->SimpReplan60 = true;
+				}
+				if (stalled >= 120 && !this->SimpReported120) {
+					DebugPrint("SIM.P compact: step blocked without progress (unit %d at %d,%d)\n",
+							   UnitNumber(unit), unit.tilePos.x, unit.tilePos.y);
+					this->SimpReported120 = true;
+				}
+				unit.Wait = 10;
 				break;
 			}
 			{

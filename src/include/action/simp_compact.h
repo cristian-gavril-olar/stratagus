@@ -59,6 +59,11 @@ void CompactAfterUnitActions();
 /// to the exact order instance (generation) that owns it.
 std::optional<Vec2i> CompactReservedTile(const CUnit &unit);
 
+/// The tile of the unit's retained claim — bound while the order is
+/// current, physically retained (unbound) while the unit rests on it
+/// after the Still replacement. Never retargets the pathfinder.
+std::optional<Vec2i> CompactHeldTileOf(const CUnit &unit);
+
 /// The one occupancy relaxation: may the mover step onto `pos` even though
 /// living units stand there? Only the mover's own reserved destination may be
 /// entered while occupied, only for the terrain-enterable footprint with
@@ -98,6 +103,10 @@ int CompactClaimsOnTile(const Vec2i &tile);
 
 /// Lane of the unit's claim on its reserved tile, or -1 (diagnostics, tests).
 int CompactLaneOf(const CUnit &unit);
+
+/// True when compact is active and the unit walks on a marked move order:
+/// its occupancy rule is judged on every A* tile (no exploration gate).
+bool CompactMarkedMover(const CUnit &unit);
 } // namespace simp
 
 #endif // SIMP_COMPACT_H

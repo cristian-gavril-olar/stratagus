@@ -29,6 +29,9 @@
 
 #include <doctest.h>
 
+#include <functional>
+#include <map>
+
 #include "action/action_move.h"
 #include "actions.h"
 #include "map.h"
@@ -194,8 +197,9 @@ struct SimpCompactFixture
 	bool savedEnableAssert = false;
 	bool savedEnableDebugPrint = false;
 	unsigned long savedGameCycle = 0;
+	const int mapSize;
 
-	SimpCompactFixture()
+	explicit SimpCompactFixture(int mapSize_ = 32) : mapSize(mapSize_)
 	{
 		savedNetGameType = GameSettings.NetGameType;
 		GameSettings.NetGameType = NetGameTypes::SettingsSinglePlayerGame;
@@ -211,8 +215,8 @@ struct SimpCompactFixture
 		UnitManager = &manager;
 		manager.Init();
 
-		Map.Info.MapWidth = 32;
-		Map.Info.MapHeight = 32;
+		Map.Info.MapWidth = mapSize;
+		Map.Info.MapHeight = mapSize;
 		Map.Create();
 		// Fully revealed map for the test players: vanilla A* evaluates unit
 		// occupancy only on explored tiles.
@@ -325,8 +329,12 @@ struct SimpCompactFixture
 	/// Multicycle gait: run n cycles and check, every tick, the occupancy
 	/// contract of every unit — Offset matches the tile, the tile's cache
 	/// contains the unit itself, and every tile transition is one legal step
-	/// (marked movers never cut a diagonal corner).
-	void RunCyclesObserved(int n, const std::vector<CUnit *> &units)
+	/// (marked movers never cut a diagonal corner). Optionally captures the
+	/// per-tick positions (ordered raw evidence) and runs a per-tick
+	/// predicate after the built-in checks.
+	void RunCyclesObserved(int n, const std::vector<CUnit *> &units,
+						   std::vector<std::vector<Vec2i>> *capture = nullptr,
+						   const std::function<void()> &perTick = {})
 	{
 		std::vector<Vec2i> prev;
 		for (const CUnit *u : units) {
@@ -357,6 +365,16 @@ struct SimpCompactFixture
 					}
 					prev[k] = cur;
 				}
+			}
+			if (capture != nullptr) {
+				std::vector<Vec2i> positions;
+				for (const CUnit *u : units) {
+					positions.push_back(u->tilePos);
+				}
+				capture->push_back(std::move(positions));
+			}
+			if (perTick) {
+				perTick();
 			}
 		}
 	}
@@ -789,4 +807,252 @@ TEST_CASE("SIM.P compact stage 1: the pair partner's death releases the claim, t
 	CHECK(simp::CompactClaimsOnTile(goal) == 1);
 	CHECK(RestedOn(b, goal));
 	CHECK(simp::CompactLaneOf(b) != -1);
+}
+
+TEST_CASE("SIM.P compact stage 2a: a moving non-partner never enters the pair's tile")
+{
+	SimpCompactFixture fx;
+	ScopedCompactOn compactOn;
+
+	CUnit &a = fx.MakeUnit(0, {6, 8});
+	CUnit &b = fx.MakeUnit(0, {7, 8});
+	const Vec2i goal{12, 8};
+
+	CommandMove(a, goal, EFlushMode::On, true);
+	CommandMove(b, goal, EFlushMode::On, true);
+	fx.RunCyclesObserved(600, {&a, &b});
+	REQUIRE(RestedOn(a, goal));
+	REQUIRE(RestedOn(b, goal));
+
+	// A third same-owner unit walks a route straight through the pair's
+	// tile. It is not the permitted partner: the whole blocker set applies
+	// to it (moving or not), so its A* detours around the pair and its
+	// multi-tick gait never steps onto the tile. The pair is undisturbed.
+	CUnit &t = fx.MakeUnit(0, {12, 5});
+	const Vec2i through{12, 12};
+	CommandMove(t, through, EFlushMode::On, true);
+
+	int ticksOnPairTile = 0;
+	fx.RunCyclesObserved(600, {&a, &b, &t}, nullptr, [&]() {
+		if (t.tilePos == goal) {
+			++ticksOnPairTile;
+		}
+		CHECK(t.tilePos != goal);
+	});
+	CHECK(ticksOnPairTile == 0);
+	CHECK(RestedOn(t, through));
+	CHECK(RestedOn(a, goal));
+	CHECK(RestedOn(b, goal));
+	CHECK(simp::CompactClaimsOnTile(goal) == 2);
+	CHECK(simp::CompactLaneOf(a) != simp::CompactLaneOf(b));
+}
+
+TEST_CASE("SIM.P compact stage 2a: group of 18 pairs up on one click within radius 1 by cycle 1800")
+{
+	SimpCompactFixture fx(128);
+	ScopedCompactOn compactOn;
+
+	// Exactly 18 units, player 0: two columns x=40..41, nine rows y=38..46.
+	std::vector<CUnit *> units;
+	for (int y = 38; y <= 46; ++y) {
+		for (int x = 40; x <= 41; ++x) {
+			units.push_back(&fx.MakeUnit(0, {x, y}));
+		}
+	}
+	REQUIRE(units.size() == 18);
+	REQUIRE(UnitManager->GetUnits().size() == 18); // no hidden extra units
+
+	const Vec2i goal{60, 48};
+	// One same-cycle group click: every unit, flush On, human intent.
+	for (CUnit *u : units) {
+		CommandMove(*u, goal, EFlushMode::On, true);
+	}
+
+	// Per-tick gait contract over the whole approach; raw trace kept.
+	std::vector<std::vector<Vec2i>> trace;
+	fx.RunCyclesObserved(1800, units, &trace);
+
+	// 18 actual move finishes by 1800 through the engine's own move gate
+	// (no teleport, no false arrival): every unit rests on its own claimed
+	// tile.
+	int finished = 0;
+	for (size_t k = 0; k < units.size(); ++k) {
+		const CUnit *u = units[k];
+		const Vec2i start{40 + static_cast<int>(k % 2), 38 + static_cast<int>(k / 2)};
+		const std::optional<Vec2i> claimed = simp::CompactHeldTileOf(*u);
+		REQUIRE(claimed.has_value());
+		std::printf("G2A slot=%d start=%d,%d final=%d,%d claimed=%d,%d\n",
+					UnitNumber(*u), start.x, start.y, u->tilePos.x, u->tilePos.y,
+					claimed->x, claimed->y);
+		CHECK(u->tilePos == *claimed);
+		if (RestedOn(*u, u->tilePos)) {
+			++finished;
+		}
+	}
+	CHECK(finished == 18);
+
+	// Nine paired occupied tiles at radius <= 1: the 3x3 block at the
+	// click, each tile holding exactly one lane pair (lanes 0 and 1).
+	// NOTE: Vec2i::operator< is componentwise (not a strict weak ordering),
+	// so ordered maps must key on the coordinate pair, never on Vec2i.
+	std::map<std::pair<int, int>, std::vector<const CUnit *>> occupancy;
+	for (const CUnit *u : units) {
+		CHECK(Chebyshev(u->tilePos, goal) <= 1);
+		occupancy[{u->tilePos.x, u->tilePos.y}].push_back(u);
+	}
+	REQUIRE(occupancy.size() == 9);
+	for (const auto &[tile, occupants] : occupancy) {
+		const Vec2i tilePos{tile.first, tile.second};
+		CHECK(occupants.size() == 2);
+		CHECK(simp::CompactClaimsOnTile(tilePos) == 2);
+		bool lane0 = false;
+		bool lane1 = false;
+		for (const CUnit *u : occupants) {
+			const int lane = simp::CompactLaneOf(*u);
+			REQUIRE(lane != -1);
+			lane0 = lane0 || lane == 0;
+			lane1 = lane1 || lane == 1;
+		}
+		CHECK(lane0);
+		CHECK(lane1);
+	}
+	CHECK(simp::CompactClaimsOnTile(goal) == 2);
+
+	// 120 stable ticks: nothing moves, no claim is renumbered or dropped.
+	std::vector<Vec2i> before;
+	for (const CUnit *u : units) {
+		before.push_back(u->tilePos);
+	}
+	fx.RunCyclesObserved(120, units);
+	for (size_t k = 0; k < units.size(); ++k) {
+		CHECK(units[k]->tilePos == before[k]);
+		CHECK(RestedOn(*units[k], before[k]));
+	}
+}
+
+TEST_CASE("SIM.P compact stage 2a: repeat and reverse issuance give identical assignments")
+{
+	const Vec2i goal{60, 48};
+	std::vector<Vec2i> starts;
+	for (int y = 38; y <= 46; ++y) {
+		for (int x = 40; x <= 41; ++x) {
+			starts.push_back({x, y});
+		}
+	}
+
+	// Repeat: identical placement and issuance order -> identical ordered
+	// per-tick trace.
+	std::vector<std::vector<Vec2i>> traceA;
+	std::map<std::pair<int, int>, Vec2i> assignmentA;
+	{
+		SimpCompactFixture fx(128);
+		ScopedCompactOn compactOn;
+		std::vector<CUnit *> units;
+		for (const Vec2i &s : starts) {
+			units.push_back(&fx.MakeUnit(0, s));
+		}
+		for (CUnit *u : units) {
+			CommandMove(*u, goal, EFlushMode::On, true);
+		}
+		fx.RunCyclesObserved(1800, units, &traceA);
+		for (size_t k = 0; k < units.size(); ++k) {
+			assignmentA[{starts[k].x, starts[k].y}] = *simp::CompactHeldTileOf(*units[k]);
+		}
+	}
+	std::vector<std::vector<Vec2i>> traceB;
+	{
+		SimpCompactFixture fx(128);
+		ScopedCompactOn compactOn;
+		std::vector<CUnit *> units;
+		for (const Vec2i &s : starts) {
+			units.push_back(&fx.MakeUnit(0, s));
+		}
+		for (CUnit *u : units) {
+			CommandMove(*u, goal, EFlushMode::On, true);
+		}
+		fx.RunCyclesObserved(1800, units, &traceB);
+	}
+	REQUIRE(traceA.size() == traceB.size());
+	CHECK(traceA == traceB);
+
+	// Reverse issuance: the same 18 starts, commanded in reverse order. The
+	// deterministic allocator (claimants in UnitNumber order, rings outward,
+	// y then x, pair join before a new cell) hands the k-th claimant the
+	// k-th assignment, so the reversed issuance mirrors the assignment per
+	// start position and the settled 9-tile pair block is identical.
+	std::map<std::pair<int, int>, Vec2i> assignmentR;
+	{
+		SimpCompactFixture fx(128);
+		ScopedCompactOn compactOn;
+		std::vector<CUnit *> units;
+		const std::vector<Vec2i> reversed(starts.rbegin(), starts.rend());
+		for (const Vec2i &s : reversed) {
+			units.push_back(&fx.MakeUnit(0, s));
+		}
+		for (CUnit *u : units) {
+			CommandMove(*u, goal, EFlushMode::On, true);
+		}
+		fx.RunCyclesObserved(1800, units);
+		REQUIRE(units.size() == 18);
+		for (size_t k = 0; k < units.size(); ++k) {
+			const std::optional<Vec2i> claimed = simp::CompactHeldTileOf(*units[k]);
+			REQUIRE(claimed.has_value());
+			CHECK(Chebyshev(*claimed, goal) <= 1);
+			assignmentR[{reversed[k].x, reversed[k].y}] = *claimed;
+		}
+		// Reversed placement maps slot k to start n-1-k, and the
+		// deterministic allocator hands claimant rank k the k-th
+		// assignment, so each start's claimed tile in the reversed run is
+		// the forward run's assignment of the rank-mirrored start.
+		const size_t n = starts.size();
+		for (size_t k = 0; k < n; ++k) {
+			CHECK(assignmentR[{starts[k].x, starts[k].y}]
+				  == assignmentA[{starts[n - 1 - k].x, starts[n - 1 - k].y}]);
+		}
+	}
+	std::map<std::pair<int, int>, int> occupancy;
+	for (const auto &[start, claimed] : assignmentR) {
+		(void)start;
+		++occupancy[{claimed.x, claimed.y}];
+	}
+	CHECK(occupancy.size() == 9);
+	for (const auto &[tile, count] : occupancy) {
+		CHECK(count == 2);
+		CHECK(Chebyshev(Vec2i{tile.first, tile.second}, goal) <= 1);
+	}
+}
+
+TEST_CASE("SIM.P compact stage 2a: OFF runs legacy code, 18 distinct units, zero claims")
+{
+	SimpCompactFixture fx(128); // no ScopedCompactOn: default OFF
+
+	std::vector<CUnit *> units;
+	for (int y = 38; y <= 46; ++y) {
+		for (int x = 40; x <= 41; ++x) {
+			units.push_back(&fx.MakeUnit(0, {x, y}));
+		}
+	}
+	REQUIRE(units.size() == 18);
+	const Vec2i goal{60, 48};
+	for (CUnit *u : units) {
+		CommandMove(*u, goal, EFlushMode::On, true);
+	}
+	fx.RunCyclesObserved(1800, units);
+
+	// Legacy behaviour: every unit finished, all on distinct tiles within
+	// radius 2 of the click, and the compact claim table stays empty.
+	int finished = 0;
+	std::map<std::pair<int, int>, int> occupancy;
+	for (const CUnit *u : units) {
+		if (RestedOn(*u, u->tilePos)) {
+			++finished;
+		}
+		CHECK(Chebyshev(u->tilePos, goal) <= 2);
+		++occupancy[{u->tilePos.x, u->tilePos.y}];
+		CHECK(simp::CompactClaimsOnTile(u->tilePos) == 0);
+		CHECK(simp::CompactLaneOf(*u) == -1);
+	}
+	CHECK(finished == 18);
+	CHECK(occupancy.size() == 18);
+	CHECK(simp::CompactClaimsOnTile(goal) == 0);
 }

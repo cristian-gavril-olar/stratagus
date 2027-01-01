@@ -116,7 +116,9 @@ bool UnitHasClaimOnTile(const CUnit &unit, const Vec2i &tile)
 
 /// Is `other` the one permitted partner for `mover` entering its own reserved
 /// tile: live, land, same owner, holding a claim on this exact tile for the
-/// same click, in the opposite lane?
+/// same click, in the opposite lane. The partner's claim may be the physically
+/// retained one (a resting partner's order is replaced by Still, so its claim
+/// is stale-but-retained); the MOVER's own destination is the bound one.
 bool IsPermittedPartner(const CUnit &mover, const CUnit &other, const Vec2i &pos)
 {
 	if (other.Destroyed || other.IsAlive() == false || other.Removed
@@ -126,7 +128,7 @@ bool IsPermittedPartner(const CUnit &mover, const CUnit &other, const Vec2i &pos
 	if (other.Player->Index != mover.Player->Index) {
 		return false;
 	}
-	const Claim *moverClaim = ClaimOf(mover);
+	const Claim *moverClaim = BoundClaimOf(mover);
 	const Claim *otherClaim = ClaimOf(other);
 	if (moverClaim == nullptr || otherClaim == nullptr) {
 		return false;
@@ -251,17 +253,6 @@ CUnit *FindUnitBySlot(int slot)
 	return nullptr;
 }
 
-/// Is the tile claimed by any current claim?
-bool ClaimedOnTile(const Vec2i &tile)
-{
-	for (const Claim &claim : g_claims) {
-		if (claim.tile == tile) {
-			return true;
-		}
-	}
-	return false;
-}
-
 /// Terrain enterable and free of living land occupants (idle units, holders
 /// and moving units all block a settling claimant). Flyers never block a land
 /// mover; dying units block nobody.
@@ -314,22 +305,59 @@ bool TilePairSettleable(const CUnit &mover, const Vec2i &tile, int partnerSlot)
 	return true;
 }
 
-/// Deterministic fallback: the closest free tile by Chebyshev ring (1..3)
-/// around the immutable click, rings outward, y then x within a ring. Claims
-/// and every living land occupant block a candidate. No legal free cell means
-/// the claimant stays unassigned (and retries on later passes); its order
-/// keeps waiting and never claims arrival.
+/// Deterministic fallback: the closest legal tile by Chebyshev ring (1..4 —
+/// the 9x9 local search window, at most 81 candidates) around the immutable
+/// click, rings outward, y then x within a ring. A ring cell is legal when
+/// terrain-enterable and either free of claims and living land occupants
+/// (new claim, lane 0) or held by exactly one same-owner same-click claimant
+/// in lane 0 (pair join, lane 1 — both lanes per reachable ring cell).
+/// Ties inside a ring resolve by the scan order itself (y then x); claimants
+/// are allocated in UnitNumber order, so equal candidates fall to the lower
+/// UnitNumber. No legal cell means the claimant stays unassigned (and
+/// retries on later passes); its order keeps waiting and never claims
+/// arrival.
 void ClaimRingFallback(const CUnit &unit, const Vec2i &goal, const COrder_Move *order)
 {
-	for (int r = 1; r <= 3; ++r) {
+	for (int r = 1; r <= 4; ++r) {
 		for (int dy = -r; dy <= r; ++dy) {
 			for (int dx = -r; dx <= r; ++dx) {
 				if (std::max(std::abs(dx), std::abs(dy)) != r) {
 					continue; // cells of the exact ring only
 				}
 				const Vec2i p{static_cast<short>(goal.x + dx), static_cast<short>(goal.y + dy)};
-				if (Map.Info.IsPointOnMap(p) == false || ClaimedOnTile(p)
-					|| TileSettleable(unit, p) == false) {
+				if (Map.Info.IsPointOnMap(p) == false
+					|| TerrainEnterable(unit, p) == false) {
+					continue;
+				}
+				// Pair join: exactly one same-owner same-click claimant, in
+				// lane 0, with the pair physically admissible.
+				const Claim *sole = nullptr;
+				int claimed = 0;
+				bool legal = true;
+				for (const Claim &claim : g_claims) {
+					if (claim.tile != p) {
+						continue;
+					}
+					++claimed;
+					if (claimed > 1 || claim.player != unit.Player->Index
+						|| claim.click != goal || claim.lane != 0) {
+						legal = false;
+						break;
+					}
+					sole = &claim;
+				}
+				if (legal == false || claimed > 1) {
+					continue; // cell full or held for another click/owner
+				}
+				if (sole != nullptr) {
+					if (TilePairSettleable(unit, p, sole->slot) == false) {
+						continue;
+					}
+					g_claims.push_back(Claim{UnitNumber(unit), unit.Player->Index, p, 1, goal, order});
+					AssignFreeLane(g_claims.back());
+					return;
+				}
+				if (TileSettleable(unit, p) == false) {
 					continue;
 				}
 				g_claims.push_back(Claim{UnitNumber(unit), unit.Player->Index, p, 0, goal, order});
@@ -340,6 +368,13 @@ void ClaimRingFallback(const CUnit &unit, const Vec2i &goal, const COrder_Move *
 }
 
 } // namespace
+
+/// True when compact is active and the unit walks on a marked move order:
+/// its occupancy rule is judged on every A* tile (no exploration gate).
+bool CompactMarkedMover(const CUnit &unit)
+{
+	return CompactActive() && MarkedMoveOrder(unit) != nullptr;
+}
 
 bool CompactActive()
 {
@@ -524,14 +559,27 @@ void CompactAfterUnitActions()
 
 std::optional<Vec2i> CompactReservedTile(const CUnit &unit)
 {
+	const Claim *claim = BoundClaimOf(unit);
+	if (claim == nullptr || MarkedMoveOrder(unit) == nullptr) {
+		return std::nullopt;
+	}
+	return claim->tile;
+}
+
+/// The tile of the unit's retained claim — bound or physically retained
+/// (a resting unit's order is replaced by Still, so its claim is stale but
+/// the physical occupancy persists until departure or removal).
+std::optional<Vec2i> CompactHeldTileOf(const CUnit &unit)
+{
 	if (CompactActive() == false) {
 		return std::nullopt;
 	}
-	// Only the claim bound to the unit's exact current order drives the
-	// pathfinder; a stale physically-retained claim (replaced order) must
-	// never retarget the order onto its old tile.
-	const Claim *claim = BoundClaimOf(unit);
-	if (claim == nullptr || MarkedMoveOrder(unit) == nullptr) {
+	// The retained claim — bound while the order is current, physically
+	// retained (stale) while the unit rests on it after the Still
+	// replacement. Never retargets the pathfinder: only the bound claim
+	// does that (CompactReservedTile).
+	const Claim *claim = ClaimOf(unit);
+	if (claim == nullptr) {
 		return std::nullopt;
 	}
 	return claim->tile;
@@ -630,9 +678,32 @@ bool CompactCompletionLegal(const CUnit &unit, const COrder_Move &order)
 	if (unit.Moving != 0 || unit.IX != 0 || unit.IY != 0) {
 		return false; // standing still
 	}
-	// Lawful cache membership including self.
+	// Lawful cache membership including self, rechecked over the FULL cache:
+	// the only living land occupants at finish are the unit itself and, at
+	// most, its one permitted partner (same owner, same click, opposite lane,
+	// bound claim). Anything else — a walked-in third, an enemy, a holder —
+	// makes the finish illegal (the order keeps waiting instead).
 	const CMapField &mf = *Map.Field(unit.tilePos);
-	return std::find(mf.UnitCache.begin(), mf.UnitCache.end(), &unit) != mf.UnitCache.end();
+	bool selfInCache = false;
+	const CUnit *partner = nullptr;
+	for (const CUnit *other : mf.UnitCache) {
+		if (other == &unit) {
+			selfInCache = true;
+			continue;
+		}
+		if (other->Destroyed || other->IsAlive() == false || other->Removed
+			|| other->Type->MoveType == EMovement::Fly) {
+			continue; // dying units and flyers never block a land mover
+		}
+		if (IsPermittedPartner(unit, *other, unit.tilePos) == false) {
+			return false; // an unlawful occupant: no finish, keep waiting
+		}
+		if (partner != nullptr && partner != other) {
+			return false; // at most the one permitted partner
+		}
+		partner = other;
+	}
+	return selfInCache;
 }
 
 void CompactAssertEntry(const CUnit &mover, const Vec2i &pos)
