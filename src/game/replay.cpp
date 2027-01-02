@@ -853,12 +853,24 @@ void SinglePlayerReplayEachCycle()
 }
 
 /**
-**  Replay user commands from log each cycle, multiplayer games
+**  Replay at startup and after ++GameCycle, just before NetworkCommands.
 */
 void MultiPlayerReplayEachCycle()
 {
 	if (ReplayGameType == EReplayType::MultiPlayer) {
 		ReplayEachCycle();
+	} else if (ReplayGameType == EReplayType::SinglePlayer && CurrentReplay
+	           && CurrentReplay->Comment3 == "SIMP_COMPACT=1"
+	           && CurrentReplay->ReplaySettings.GetUserGameSetting(
+	               Settings::UserGameSettingSimpCompactDestination)) {
+		// Local queue entries are logged at dispatch, before this cycle's unit actions.
+		// Keep their order, including ordinary commands mixed with move-compact.
+		// The single-player hook still initializes cycle zero, handles end-of-log
+		// and consumes direct UI input after the recorded cycle's simulation.
+		while (ReplayIndex && NextLogCycle == GameCycle
+		       && CurrentReplay->Commands[*ReplayIndex].Action != "input") {
+			DoNextReplay();
+		}
 	}
 }
 
